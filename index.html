@@ -15,85 +15,363 @@
     };
   </script>
   <style>
-    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
-    .mode-btn.active { background: #0f172a; color: #ffffff; }
-    .flow-node.active { border-color: #1d4ed8; background: #eff6ff; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14); }
-    .edt-node.active { border-color: #1d4ed8; background: #eff6ff; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15); }
-    .doc-item.active { background: #eff6ff; color: #1d4ed8; font-weight: 600; }
-    mark.sau-hit { background: #fef08a; color: #0f172a; padding: 1px 4px; border-radius: 4px; font-weight: 600; }
+    /* =====================================================================
+       PALETA OPTIMIZADA PARA PROYECTOR (Por defecto: Pizarra Oscura Alto Contraste)
+       + Modo Claro de Alto Contraste (1 clic si el aula tiene mucha luz)
+       ===================================================================== */
+    :root {
+      --bg-page: #121926;
+      --bg-surface: #1c2536;
+      --bg-elevated: #243045;
+      --bg-subtle: #161f2e;
+      --border-main: #314159;
+      --border-strong: #475d7d;
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-bg: #1d4ed8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --accent-border: #38bdf8;
+      --line-idle: #475569;
+      --line-active: #38bdf8;
+      --hit-bg: #facc15;
+      --hit-text: #0f172a;
+      --badge-blue-bg: rgba(56, 189, 248, 0.16);
+      --badge-blue-tx: #7dd3fc;
+      --badge-green-bg: rgba(52, 211, 153, 0.16);
+      --badge-green-tx: #6ee7b7;
+      --badge-amber-bg: rgba(251, 191, 36, 0.16);
+      --badge-amber-tx: #fde68a;
+      --hub-bg: #0b1220;
+      --hub-card: rgba(255, 255, 255, 0.08);
+      --hub-card-hover: #1d4ed8;
+    }
 
-    /* Clean Markdown Reader Typography */
-    .md-body { font-size: 15.5px; line-height: 1.7; color: #1e293b; }
-    .md-body h1 { font-size: 1.65rem; font-weight: 700; color: #0f172a; margin: 1.5rem 0 0.75rem; letter-spacing: -0.02em; }
-    .md-body h2 { font-size: 1.3rem; font-weight: 700; color: #0f172a; margin: 1.6rem 0 0.65rem; padding-bottom: 0.35rem; border-bottom: 1px solid #e2e8f0; }
-    .md-body h3 { font-size: 1.1rem; font-weight: 600; color: #0f172a; margin: 1.25rem 0 0.5rem; }
-    .md-body p { margin: 0.65rem 0; }
-    .md-body ul, .md-body ol { margin: 0.65rem 0 0.65rem 1.4rem; }
+    html.theme-light {
+      --bg-page: #f1f5f9;
+      --bg-surface: #ffffff;
+      --bg-elevated: #f8fafc;
+      --bg-subtle: #f8fafc;
+      --border-main: #cbd5e1;
+      --border-strong: #94a3b8;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --accent: #1d4ed8;
+      --accent-bg: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #1d4ed8;
+      --line-idle: #cbd5e1;
+      --line-active: #1d4ed8;
+      --hit-bg: #fef08a;
+      --hit-text: #0f172a;
+      --badge-blue-bg: #dbeafe;
+      --badge-blue-tx: #1e40af;
+      --badge-green-bg: #d1fae5;
+      --badge-green-tx: #065f46;
+      --badge-amber-bg: #fef3c7;
+      --badge-amber-tx: #92400e;
+      --hub-bg: #0f172a;
+      --hub-card: rgba(255, 255, 255, 0.11);
+      --hub-card-hover: #2563eb;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      overflow-x: hidden;
+    }
+
+    .surface {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-main);
+    }
+    .surface-elevated {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-main);
+    }
+    .surface-subtle {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-main);
+    }
+    .tx-main { color: var(--text-primary); }
+    .tx-sec { color: var(--text-secondary); }
+    .tx-muted { color: var(--text-muted); }
+    .tx-accent { color: var(--accent); }
+    .bd-main { border-color: var(--border-main); }
+
+    .badge-blue { background: var(--badge-blue-bg); color: var(--badge-blue-tx); }
+    .badge-green { background: var(--badge-green-bg); color: var(--badge-green-tx); }
+    .badge-amber { background: var(--badge-amber-bg); color: var(--badge-amber-tx); }
+
+    .btn-ghost {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-main);
+      color: var(--text-primary);
+    }
+    .btn-ghost:hover:not(:disabled) {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+
+    .btn-primary {
+      background: var(--accent-bg);
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.12); }
+
+    .mode-btn { color: var(--text-secondary); }
+    .mode-btn:hover { color: var(--text-primary); }
+    .mode-btn.active { background: var(--accent-bg); color: #ffffff; }
+
+    .edt-node, .flow-node {
+      background: var(--bg-elevated);
+      border: 2px solid var(--border-main);
+      color: var(--text-primary);
+    }
+    .edt-node:hover, .flow-node:hover {
+      border-color: var(--accent-border);
+    }
+    .edt-node.active, .flow-node.active {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+    }
+
+    .doc-item { color: var(--text-secondary); }
+    .doc-item:hover { background: var(--bg-elevated); color: var(--text-primary); }
+    .doc-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+    mark.sau-hit {
+      background: var(--hit-bg);
+      color: var(--hit-text);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    /* =====================================================================
+       MARKDOWN READER — CERO SCROLL HORIZONTAL + LEGIBLE EN PROYECTOR
+       ===================================================================== */
+    .md-body {
+      font-size: 16px;
+      line-height: 1.72;
+      color: var(--text-secondary);
+      overflow-wrap: anywhere;
+    }
+    .md-body h1 {
+      font-size: 1.7rem; font-weight: 700; color: var(--text-primary);
+      margin: 1.5rem 0 0.75rem; letter-spacing: -0.02em;
+    }
+    .md-body h2 {
+      font-size: 1.35rem; font-weight: 700; color: var(--text-primary);
+      margin: 1.75rem 0 0.7rem; padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--border-main);
+    }
+    .md-body h3 {
+      font-size: 1.12rem; font-weight: 600; color: var(--text-primary);
+      margin: 1.3rem 0 0.5rem;
+    }
+    .md-body strong { color: var(--text-primary); }
+    .md-body p { margin: 0.7rem 0; }
+    .md-body ul, .md-body ol { margin: 0.7rem 0 0.7rem 1.5rem; }
     .md-body ul { list-style-type: disc; }
     .md-body ol { list-style-type: decimal; }
-    .md-body li { margin: 0.3rem 0; }
-    .md-body a { color: #1d4ed8; text-decoration: underline; text-underline-offset: 2px; }
-    .md-body code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; font-size: 0.9em; }
-    .md-body blockquote { border-left: 3px solid #1d4ed8; background: #f8fafc; padding: 0.75rem 1rem; border-radius: 0 12px 12px 0; margin: 1rem 0; color: #334155; }
-    .md-body table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 14px; display: block; overflow-x: auto; }
-    .md-body th { background: #f8fafc; text-align: left; font-weight: 600; color: #0f172a; border-bottom: 2px solid #cbd5e1; padding: 10px 12px; white-space: nowrap; }
-    .md-body td { border-bottom: 1px solid #e2e8f0; padding: 10px 12px; vertical-align: top; }
-    .md-body tr:hover td { background: #f8fafc; }
-    .md-body hr { border: 0; border-top: 1px solid #e2e8f0; margin: 1.5rem 0; }
+    .md-body li { margin: 0.35rem 0; }
+    .md-body a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    .md-body code {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-main);
+      color: var(--text-primary);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.9em;
+    }
+    .md-body blockquote {
+      border-left: 4px solid var(--accent);
+      background: var(--bg-elevated);
+      padding: 0.85rem 1.15rem;
+      border-radius: 0 12px 12px 0;
+      margin: 1rem 0;
+      color: var(--text-secondary);
+    }
+    .md-body hr { border: 0; border-top: 1px solid var(--border-main); margin: 1.5rem 0; }
+
+    /* Tablas normales (<= 7 columnas): ocupan el 100% del ancho sin scroll horizontal */
+    .md-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.1rem 0;
+      font-size: 14px;
+      table-layout: auto;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-main);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .md-body th {
+      background: var(--bg-elevated);
+      text-align: left;
+      font-weight: 600;
+      color: var(--text-primary);
+      border-bottom: 2px solid var(--border-strong);
+      padding: 10px 11px;
+      white-space: normal;
+      word-break: break-word;
+      line-height: 1.35;
+    }
+    .md-body td {
+      border-bottom: 1px solid var(--border-main);
+      padding: 9px 11px;
+      vertical-align: top;
+      color: var(--text-secondary);
+      white-space: normal;
+      word-break: break-word;
+      line-height: 1.45;
+    }
+    .md-body tr:last-child td { border-bottom: 0; }
+    .md-body tr:hover td { background: var(--accent-soft); }
+
+    /* Tabla compacta (cuando el usuario elige ver tabla ancha como grilla sin scroll) */
+    .md-body table.compact-grid {
+      table-layout: fixed;
+      font-size: 12px;
+    }
+    .md-body table.compact-grid th,
+    .md-body table.compact-grid td {
+      padding: 6px 7px;
+      hyphens: auto;
+    }
+
+    /* Vista Fichas para tablas anchas (>= 8 columnas): cero scroll horizontal y lectura gigante */
+    .wide-table-box {
+      margin: 1.2rem 0;
+      border: 1px solid var(--border-main);
+      border-radius: 16px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+    }
+    .wide-table-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-main);
+    }
+    .wide-cards-list {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .wide-row-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-main);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .wide-row-card.section-divider {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      padding: 10px 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .wide-row-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 10px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border-main);
+    }
+    .wide-row-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 10px 16px;
+    }
+    .wide-field-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+    .wide-field-val {
+      font-size: 14px;
+      color: var(--text-primary);
+      line-height: 1.45;
+    }
   </style>
 </head>
-<body class="bg-[#F8FAFC] text-slate-900 antialiased min-h-screen flex flex-col">
+<body class="antialiased min-h-screen flex flex-col">
 
-  <!-- TOP HEADER WITH GLOBAL SEARCH -->
-  <header class="bg-white/95 backdrop-blur border-b border-slate-200/80 sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center gap-4 justify-between">
+  <!-- TOP HEADER -->
+  <header class="surface sticky top-0 z-30 border-x-0 border-t-0">
+    <div class="max-w-[1680px] mx-auto px-4 sm:px-7 py-3.5 flex flex-wrap items-center gap-3 justify-between">
       <div class="flex items-center gap-3">
         <!-- Back / Forward Navigation -->
         <div class="flex items-center gap-1 mr-1">
-          <button id="btn-back" onclick="navBack()" disabled title="Volver atrás (Alt+←)"
-            class="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-700 transition">
+          <button id="btn-back" onclick="navBack()" disabled title="Volver atrás (botón lateral del mouse / Alt+←)"
+            class="btn-ghost w-9 h-9 rounded-xl disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
           </button>
-          <button id="btn-forward" onclick="navForward()" disabled title="Ir adelante (Alt+→)"
-            class="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-700 transition">
+          <button id="btn-forward" onclick="navForward()" disabled title="Ir adelante (botón lateral del mouse / Alt+→)"
+            class="btn-ghost w-9 h-9 rounded-xl disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
           </button>
         </div>
 
-        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-sm">SAU</div>
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow">SAU</div>
         <div>
-          <div class="font-bold text-slate-900 text-base leading-tight">Explorador de Documentación</div>
-          <div class="text-xs text-slate-500">18 documentos de Confluence · UNViMe</div>
+          <div class="font-bold tx-main text-base leading-tight">Explorador SAU UNViMe</div>
+          <div class="text-xs tx-muted">18 documentos · Modo Proyector</div>
         </div>
       </div>
 
       <!-- Global Search Bar -->
-      <div class="flex-1 min-w-[260px] max-w-xl relative">
-        <svg class="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <div class="flex-1 min-w-[240px] max-w-lg relative">
+        <svg class="w-5 h-5 tx-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
         </svg>
         <input id="global-search" type="search"
-          placeholder="Buscar requisito, riesgo, costo o tema (ej: RS-02, R05, Ley 25.326)..."
-          class="w-full pl-11 pr-16 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 focus:outline-none text-sm transition" />
-        <kbd class="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 bg-white border border-slate-200 rounded px-1.5 py-0.5">Ctrl K</kbd>
+          placeholder="Buscar requisito, riesgo, costo o tema (ej: RS-02, R05)..."
+          class="surface-elevated tx-main w-full pl-11 pr-14 py-2.5 rounded-xl focus:border-sky-400 focus:outline-none text-sm transition placeholder:text-slate-400" />
+        <kbd class="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 text-xs tx-muted surface px-1.5 py-0.5 rounded">Ctrl K</kbd>
       </div>
 
       <!-- Mode Switcher -->
-      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 transition" data-mode="edt" onclick="setMode('edt')">Mapa EDT</button>
-        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 transition" data-mode="flow" onclick="setMode('flow')">Casos PDT</button>
-        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 transition" data-mode="search" onclick="setMode('search')">Buscador</button>
-        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 transition" data-mode="reader" onclick="setMode('reader')">Documentos</button>
+      <div class="surface-subtle flex items-center gap-1 p-1 rounded-xl">
+        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium transition" data-mode="edt" onclick="setMode('edt')">Mapa EDT</button>
+        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium transition" data-mode="flow" onclick="setMode('flow')">Casos PDT</button>
+        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium transition" data-mode="search" onclick="setMode('search')">Buscador</button>
+        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium transition" data-mode="reader" onclick="setMode('reader')">Documentos</button>
       </div>
 
-      <a href="http://localhost:3000" target="_blank" class="hidden xl:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 transition">
-        Ir a Demo SAU ↗
-      </a>
+      <!-- Theme Toggle + Demo Link -->
+      <div class="flex items-center gap-2">
+        <button id="theme-toggle" onclick="toggleTheme()" title="Cambiar entre tema Oscuro (proyector) y Claro (aula iluminada)"
+          class="btn-ghost px-3 py-2 rounded-xl text-sm font-medium transition flex items-center gap-1.5">
+          <span id="theme-icon">☀</span>
+          <span id="theme-label" class="hidden sm:inline">Claro</span>
+        </button>
+        <a href="http://localhost:3000" target="_blank"
+          class="hidden xl:inline-flex items-center gap-1.5 btn-ghost px-3.5 py-2 rounded-xl text-sm font-medium transition">
+          Demo SAU ↗
+        </a>
+      </div>
     </div>
   </header>
 
-  <!-- MAIN CONTENT -->
-  <main id="app-main" class="max-w-7xl w-full mx-auto px-5 sm:px-8 py-7 flex-1"></main>
+  <!-- MAIN CONTENT (Wide fluid container) -->
+  <main id="app-main" class="max-w-[1680px] w-full mx-auto px-4 sm:px-7 py-6 flex-1"></main>
 
   <script src="./data.js"></script>
   <script src="./app.js"></script>
