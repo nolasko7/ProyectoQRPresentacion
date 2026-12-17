@@ -262,8 +262,27 @@ function enhanceWideTables(rootEl) {
     const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
     const colCount = theadRow ? theadRow.children.length : (bodyRows[0] ? bodyRows[0].children.length : 0);
 
-    // Tablas de hasta 7 columnas ya entran 100% en el ancho sin scroll horizontal
-    if (colCount < 8 || bodyRows.length === 0) return;
+    // En tablas normales (<= 7 columnas): evitar que columnas cortas (ID, Tipo, Prioridad, Estado, Costo, Fecha) se corten en varias líneas
+    if (colCount < 8 && bodyRows.length > 0) {
+      const ths = theadRow ? Array.from(theadRow.children) : [];
+      for (let c = 0; c < colCount; c++) {
+        const hText = ths[c] ? ths[c].textContent.trim() : '';
+        const maxLen = Math.max(
+          hText.length,
+          ...bodyRows.map((tr) => (tr.children[c] ? tr.children[c].textContent.trim().length : 0))
+        );
+        if (maxLen > 0 && maxLen <= 16) {
+          if (ths[c]) ths[c].classList.add('col-nowrap');
+          bodyRows.forEach((tr) => {
+            if (tr.children[c]) tr.children[c].classList.add('col-nowrap');
+          });
+        }
+      }
+      // Si igual desborda el ancho del contenedor (ej. con A+ muy grande), convertirla también a Vista Fichas
+      const containerW = rootEl.clientWidth || window.innerWidth;
+      if (table.scrollWidth <= containerW + 6) return;
+    }
+    if (bodyRows.length === 0) return;
 
     // Extraer encabezados combinando sub-encabezados si la primera fila del tbody es un subheader de Confluence
     let headers = theadRow ? Array.from(theadRow.children).map((th) => th.textContent.trim()) : [];

@@ -163,7 +163,8 @@
       font-size: 1.05rem;
       line-height: 1.72;
       color: var(--text-secondary);
-      overflow-wrap: anywhere;
+      overflow-wrap: normal;
+      word-break: normal;
     }
     .md-body h1 {
       font-size: 2rem; font-weight: 700; color: var(--text-primary);
@@ -184,7 +185,7 @@
     .md-body ul { list-style-type: disc; }
     .md-body ol { list-style-type: decimal; }
     .md-body li { margin: 0.35rem 0; }
-    .md-body a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    .md-body a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
     .md-body code {
       background: var(--bg-elevated);
       border: 1px solid var(--border-main);
@@ -192,6 +193,7 @@
       padding: 2px 6px;
       border-radius: 6px;
       font-size: 0.9em;
+      overflow-wrap: anywhere;
     }
     .md-body blockquote {
       border-left: 4px solid var(--accent);
@@ -221,32 +223,38 @@
       font-weight: 600;
       color: var(--text-primary);
       border-bottom: 2px solid var(--border-strong);
-      padding: 10px 11px;
+      padding: 10px 12px;
       white-space: normal;
-      word-break: break-word;
+      word-break: normal;
+      overflow-wrap: normal;
       line-height: 1.35;
     }
     .md-body td {
       border-bottom: 1px solid var(--border-main);
-      padding: 9px 11px;
+      padding: 10px 12px;
       vertical-align: top;
       color: var(--text-secondary);
       white-space: normal;
-      word-break: break-word;
-      line-height: 1.45;
+      word-break: normal;
+      overflow-wrap: normal;
+      line-height: 1.5;
+    }
+    .md-body th.col-nowrap,
+    .md-body td.col-nowrap {
+      white-space: nowrap;
+      width: 1%;
     }
     .md-body tr:last-child td { border-bottom: 0; }
     .md-body tr:hover td { background: var(--accent-soft); }
 
     /* Tabla compacta (cuando el usuario elige ver tabla ancha como grilla sin scroll) */
     .md-body table.compact-grid {
-      table-layout: fixed;
-      font-size: 12px;
+      table-layout: auto;
+      font-size: 0.78rem;
     }
     .md-body table.compact-grid th,
     .md-body table.compact-grid td {
-      padding: 6px 7px;
-      hyphens: auto;
+      padding: 6px 8px;
     }
 
     /* Vista Fichas para tablas anchas (>= 8 columnas): cero scroll horizontal y lectura gigante */
