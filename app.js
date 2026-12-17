@@ -9,6 +9,7 @@ const EDT_BRANCHES = window.SAU_EDT_BRANCHES || [];
 const state = {
   mode: 'edt', // 'edt' | 'flow' | 'search' | 'reader'
   theme: localStorage.getItem('sau_theme') || 'dark', // 'dark' (default proyector) | 'light'
+  fontSizePx: Number(localStorage.getItem('sau_font_px')) || 18,
   readerSidebarOpen: true,
   query: '',
   selectedBranchId: EDT_BRANCHES[0] ? EDT_BRANCHES[0].id : '1.1',
@@ -22,6 +23,17 @@ const state = {
 };
 
 // ---------------- TEMA OSCURO (PROYECTOR) / CLARO ----------------
+
+function applyFontSize() {
+  document.documentElement.style.fontSize = `${state.fontSizePx}px`;
+  if (state.mode === 'edt') requestAnimationFrame(drawEdtConnectors);
+}
+
+window.changeFontSize = (delta) => {
+  state.fontSizePx = Math.max(15, Math.min(24, state.fontSizePx + delta * 1.5));
+  localStorage.setItem('sau_font_px', String(state.fontSizePx));
+  applyFontSize();
+};
 
 function applyTheme() {
   const isLight = state.theme === 'light';
@@ -668,7 +680,7 @@ function renderEdtDiagramView() {
       <div class="surface rounded-2xl p-5 sm:p-6">
         <div class="mb-4">
           <span class="text-xs font-bold uppercase tracking-wider tx-accent">Mapa Integral de Relaciones · 6 Ramas EDT</span>
-          <h1 class="text-2xl font-bold tx-main tracking-tight mt-0.5">Elegí una rama de la EDT y navegá toda su documentación</h1>
+          <h1 class="text-2xl sm:text-3xl font-bold tx-main tracking-tight mt-0.5">Elegí una rama de la EDT y navegá toda su documentación</h1>
           <p class="text-sm tx-sec mt-1">Hacé clic en cualquier cuadrado del diagrama para ver su respaldo teórico abajo. Navegá atrás y adelante con los botones laterales del mouse.</p>
         </div>
 
@@ -805,7 +817,7 @@ function renderEdtDiagramView() {
               <span class="px-3 py-1 rounded-lg badge-blue text-xs font-bold">${doc.code}</span>
               <span class="text-xs font-medium tx-muted">${selected.stageLabel}</span>
             </div>
-            <h2 class="text-xl sm:text-2xl font-bold tx-main mt-2">${selected.label}</h2>
+            <h2 class="text-2xl sm:text-3xl font-bold tx-main mt-2">${selected.label}</h2>
             <p class="text-sm tx-sec mt-1">
               Documento: <strong class="tx-main">${doc.title}</strong> · Sección enfocada: <strong class="tx-accent">${escapeHtml(matchedSection ? matchedSection.title : doc.title)}</strong>
             </p>
@@ -1072,7 +1084,7 @@ function renderReaderView() {
               <span class="px-2.5 py-1 rounded-lg badge-blue text-xs font-bold">${doc.code}</span>
               <span class="text-xs tx-muted">${doc.phase} · ID ${doc.id}</span>
             </div>
-            <h1 class="text-2xl sm:text-3xl font-bold tx-main tracking-tight mt-2">${doc.title}</h1>
+            <h1 class="text-3xl sm:text-4xl font-bold tx-main tracking-tight mt-2">${doc.title}</h1>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button onclick="toggleReaderSidebar()" class="btn-ghost px-3.5 py-2 rounded-xl text-sm font-semibold transition">
@@ -1145,7 +1157,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Init theme, history, and view
+// Init theme, font size, history, and view
+applyFontSize();
 applyTheme();
 pushNav();
 render();

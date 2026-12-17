@@ -77,6 +77,10 @@
       --hub-card-hover: #2563eb;
     }
 
+    html {
+      font-size: 18px;
+    }
+
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background-color: var(--bg-page);
@@ -156,23 +160,23 @@
        MARKDOWN READER — CERO SCROLL HORIZONTAL + LEGIBLE EN PROYECTOR
        ===================================================================== */
     .md-body {
-      font-size: 16px;
+      font-size: 1.05rem;
       line-height: 1.72;
       color: var(--text-secondary);
       overflow-wrap: anywhere;
     }
     .md-body h1 {
-      font-size: 1.7rem; font-weight: 700; color: var(--text-primary);
-      margin: 1.5rem 0 0.75rem; letter-spacing: -0.02em;
+      font-size: 2rem; font-weight: 700; color: var(--text-primary);
+      margin: 1.5rem 0 0.8rem; letter-spacing: -0.02em; line-height: 1.25;
     }
     .md-body h2 {
-      font-size: 1.35rem; font-weight: 700; color: var(--text-primary);
-      margin: 1.75rem 0 0.7rem; padding-bottom: 0.4rem;
-      border-bottom: 1px solid var(--border-main);
+      font-size: 1.5rem; font-weight: 700; color: var(--text-primary);
+      margin: 1.75rem 0 0.75rem; padding-bottom: 0.45rem;
+      border-bottom: 1px solid var(--border-main); line-height: 1.3;
     }
     .md-body h3 {
-      font-size: 1.12rem; font-weight: 600; color: var(--text-primary);
-      margin: 1.3rem 0 0.5rem;
+      font-size: 1.25rem; font-weight: 600; color: var(--text-primary);
+      margin: 1.35rem 0 0.55rem; line-height: 1.35;
     }
     .md-body strong { color: var(--text-primary); }
     .md-body p { margin: 0.7rem 0; }
@@ -204,7 +208,7 @@
       width: 100%;
       border-collapse: collapse;
       margin: 1.1rem 0;
-      font-size: 14px;
+      font-size: 0.92rem;
       table-layout: auto;
       background: var(--bg-subtle);
       border: 1px solid var(--border-main);
@@ -297,17 +301,17 @@
       gap: 10px 16px;
     }
     .wide-field-label {
-      font-size: 11.5px;
+      font-size: 0.78rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--accent);
-      margin-bottom: 2px;
+      margin-bottom: 3px;
     }
     .wide-field-val {
-      font-size: 14px;
+      font-size: 0.98rem;
       color: var(--text-primary);
-      line-height: 1.45;
+      line-height: 1.5;
     }
   </style>
 </head>
@@ -355,8 +359,12 @@
         <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium transition" data-mode="reader" onclick="setMode('reader')">Documentos</button>
       </div>
 
-      <!-- Theme Toggle + Demo Link -->
+      <!-- Font Size + Theme Toggle + Demo Link -->
       <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1" title="Ajustar tamaño de letra para proyector">
+          <button onclick="changeFontSize(-1)" class="btn-ghost px-2.5 py-2 rounded-xl text-xs font-bold transition">A-</button>
+          <button onclick="changeFontSize(1)" class="btn-ghost px-2.5 py-2 rounded-xl text-xs font-bold transition">A+</button>
+        </div>
         <button id="theme-toggle" onclick="toggleTheme()" title="Cambiar entre tema Oscuro (proyector) y Claro (aula iluminada)"
           class="btn-ghost px-3 py-2 rounded-xl text-sm font-medium transition flex items-center gap-1.5">
           <span id="theme-icon">☀</span>
