@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAU UNViMe — Presentación, Buscador y Trazabilidad</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } },
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .mode-btn.active { background: #0f172a; color: #ffffff; }
+    .flow-node.active { border-color: #1d4ed8; background: #eff6ff; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14); }
+    .edt-node.active { border-color: #1d4ed8; background: #eff6ff; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15); }
+    .doc-item.active { background: #eff6ff; color: #1d4ed8; font-weight: 600; }
+    mark.sau-hit { background: #fef08a; color: #0f172a; padding: 1px 4px; border-radius: 4px; font-weight: 600; }
+
+    /* Clean Markdown Reader Typography */
+    .md-body { font-size: 15.5px; line-height: 1.7; color: #1e293b; }
+    .md-body h1 { font-size: 1.65rem; font-weight: 700; color: #0f172a; margin: 1.5rem 0 0.75rem; letter-spacing: -0.02em; }
+    .md-body h2 { font-size: 1.3rem; font-weight: 700; color: #0f172a; margin: 1.6rem 0 0.65rem; padding-bottom: 0.35rem; border-bottom: 1px solid #e2e8f0; }
+    .md-body h3 { font-size: 1.1rem; font-weight: 600; color: #0f172a; margin: 1.25rem 0 0.5rem; }
+    .md-body p { margin: 0.65rem 0; }
+    .md-body ul, .md-body ol { margin: 0.65rem 0 0.65rem 1.4rem; }
+    .md-body ul { list-style-type: disc; }
+    .md-body ol { list-style-type: decimal; }
+    .md-body li { margin: 0.3rem 0; }
+    .md-body a { color: #1d4ed8; text-decoration: underline; text-underline-offset: 2px; }
+    .md-body code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; font-size: 0.9em; }
+    .md-body blockquote { border-left: 3px solid #1d4ed8; background: #f8fafc; padding: 0.75rem 1rem; border-radius: 0 12px 12px 0; margin: 1rem 0; color: #334155; }
+    .md-body table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 14px; display: block; overflow-x: auto; }
+    .md-body th { background: #f8fafc; text-align: left; font-weight: 600; color: #0f172a; border-bottom: 2px solid #cbd5e1; padding: 10px 12px; white-space: nowrap; }
+    .md-body td { border-bottom: 1px solid #e2e8f0; padding: 10px 12px; vertical-align: top; }
+    .md-body tr:hover td { background: #f8fafc; }
+    .md-body hr { border: 0; border-top: 1px solid #e2e8f0; margin: 1.5rem 0; }
+  </style>
+</head>
+<body class="bg-[#F8FAFC] text-slate-900 antialiased min-h-screen flex flex-col">
+
+  <!-- TOP HEADER WITH GLOBAL SEARCH -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200/80 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center gap-4 justify-between">
+      <div class="flex items-center gap-3">
+        <!-- Back / Forward Navigation -->
+        <div class="flex items-center gap-1 mr-1">
+          <button id="btn-back" onclick="navBack()" disabled title="Volver atrás (Alt+←)"
+            class="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-700 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <button id="btn-forward" onclick="navForward()" disabled title="Ir adelante (Alt+→)"
+            class="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-700 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+
+        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-sm">SAU</div>
+        <div>
+          <div class="font-bold text-slate-900 text-base leading-tight">Explorador de Documentación</div>
+          <div class="text-xs text-slate-500">18 documentos de Confluence · UNViMe</div>
+        </div>
+      </div>
+
+      <!-- Global Search Bar -->
+      <div class="flex-1 min-w-[260px] max-w-xl relative">
+        <svg class="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+        </svg>
+        <input id="global-search" type="search"
+          placeholder="Buscar requisito, riesgo, costo o tema (ej: RS-02, R05, Ley 25.326)..."
+          class="w-full pl-11 pr-16 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 focus:outline-none text-sm transition" />
+        <kbd class="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 bg-white border border-slate-200 rounded px-1.5 py-0.5">Ctrl K</kbd>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 transition" data-mode="edt" onclick="setMode('edt')">Mapa EDT</button>
+        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 transition" data-mode="flow" onclick="setMode('flow')">Casos PDT</button>
+        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 transition" data-mode="search" onclick="setMode('search')">Buscador</button>
+        <button class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 transition" data-mode="reader" onclick="setMode('reader')">Documentos</button>
+      </div>
+
+      <a href="http://localhost:3000" target="_blank" class="hidden xl:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 transition">
+        Ir a Demo SAU ↗
+      </a>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main id="app-main" class="max-w-7xl w-full mx-auto px-5 sm:px-8 py-7 flex-1"></main>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
