@@ -1,5 +1,5 @@
 // ============================================================================
-// SAU UNViMe — Mapa EDT, Buscador Agrupado, Tema Proyector y Tablas Sin Scroll
+// SAU UNViMe — Mapa EDT Guiado (Spotlight), Buscador Colapsable y Tema Proyector
 // ============================================================================
 
 const DOCS = window.SAU_DOCS || [];
@@ -8,12 +8,15 @@ const EDT_BRANCHES = window.SAU_EDT_BRANCHES || [];
 
 const state = {
   mode: 'edt', // 'edt' | 'flow' | 'search' | 'reader'
-  theme: localStorage.getItem('sau_theme') || 'dark', // 'dark' (default proyector) | 'light'
+  theme: localStorage.getItem('sau_theme') || 'dark',
   fontSizePx: Number(localStorage.getItem('sau_font_px')) || 18,
   readerSidebarOpen: true,
   query: '',
+  lastSearchQuery: '',
+  expandedSearchDocs: new Set(),
   selectedBranchId: EDT_BRANCHES[0] ? EDT_BRANCHES[0].id : '1.1',
   selectedEdtNodeKey: 'center',
+  spotlightOpen: false,
   selectedFlowId: FLOWS[0] ? FLOWS[0].id : null,
   selectedStepIndex: 0,
   activeDocId: DOCS[1] ? DOCS[1].id : (DOCS[0] ? DOCS[0].id : null),
@@ -22,7 +25,7 @@ const state = {
   currentHitIndex: 0,
 };
 
-// ---------------- TEMA OSCURO (PROYECTOR) / CLARO ----------------
+// ---------------- TEMA OSCURO (PROYECTOR) / CLARO + TAMAÑO LETRA ----------------
 
 function applyFontSize() {
   document.documentElement.style.fontSize = `${state.fontSizePx}px`;
@@ -68,6 +71,7 @@ function snapshotState() {
     query: state.query,
     selectedBranchId: state.selectedBranchId,
     selectedEdtNodeKey: state.selectedEdtNodeKey,
+    spotlightOpen: state.spotlightOpen,
     selectedFlowId: state.selectedFlowId,
     selectedStepIndex: state.selectedStepIndex,
     activeDocId: state.activeDocId,
@@ -83,6 +87,7 @@ function sameSnapshot(a, b) {
     a.query === b.query &&
     a.selectedBranchId === b.selectedBranchId &&
     a.selectedEdtNodeKey === b.selectedEdtNodeKey &&
+    a.spotlightOpen === b.spotlightOpen &&
     a.selectedFlowId === b.selectedFlowId &&
     a.selectedStepIndex === b.selectedStepIndex &&
     a.activeDocId === b.activeDocId &&
@@ -127,6 +132,7 @@ function applySnapshot(snap) {
   state.query = snap.query;
   state.selectedBranchId = snap.selectedBranchId;
   state.selectedEdtNodeKey = snap.selectedEdtNodeKey || 'center';
+  state.spotlightOpen = Boolean(snap.spotlightOpen);
   state.selectedFlowId = snap.selectedFlowId;
   state.selectedStepIndex = snap.selectedStepIndex;
   state.activeDocId = snap.activeDocId;
@@ -262,7 +268,7 @@ function enhanceWideTables(rootEl) {
     const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
     const colCount = theadRow ? theadRow.children.length : (bodyRows[0] ? bodyRows[0].children.length : 0);
 
-    // Tablas normales (<= 7 columnas): siempre se muestran como tabla limpia (nunca como fichas)
+    // Tablas normales (<= 7 columnas): siempre tabla limpia, solo nowrap en columnas cortas (>= 3 cols)
     if (colCount < 8) {
       if (colCount >= 3 && bodyRows.length > 0) {
         const ths = theadRow ? Array.from(theadRow.children) : [];
@@ -274,9 +280,7 @@ function enhanceWideTables(rootEl) {
           );
           if (maxLen > 0 && maxLen <= 16) {
             if (ths[c]) ths[c].classList.add('col-nowrap');
-            bodyRows.forEach((tr) => {
-              if (tr.children[c]) tr.children[c].classList.add('col-nowrap');
-            });
+            bodyRows.forEach((tr) => { if (tr.children[c]) tr.children[c].classList.add('col-nowrap'); });
           }
         }
       }
@@ -284,11 +288,9 @@ function enhanceWideTables(rootEl) {
     }
     if (bodyRows.length === 0) return;
 
-    // Extraer encabezados combinando sub-encabezados si la primera fila del tbody es un subheader de Confluence
     let headers = theadRow ? Array.from(theadRow.children).map((th) => th.textContent.trim()) : [];
     let dataStartIdx = 0;
 
-    // Detectar fila subheader típica (ej. TP8 / Tiempo / Costo / Adquisiciones)
     if (bodyRows.length > 1) {
       const firstCells = Array.from(bodyRows[0].children).map((td) => td.textContent.trim());
       const looksLikeSubHeader =
@@ -301,7 +303,6 @@ function enhanceWideTables(rootEl) {
           return sub || h || `Col ${i + 1}`;
         });
         dataStartIdx = 1;
-        // Verificar segunda subfila ("Del – al") en Adquisiciones
         if (bodyRows.length > 2) {
           const secondCells = Array.from(bodyRows[1].children).map((td) => td.textContent.trim());
           if (secondCells.some((c) => /Del – al/i.test(c))) dataStartIdx = 2;
@@ -310,7 +311,6 @@ function enhanceWideTables(rootEl) {
     }
     headers = headers.map((h, i) => h || `Campo ${i + 1}`);
 
-    // Construir contenedor adaptable con vista Fichas (default, sin scroll) + toggle a Tabla Compacta
     const wrapper = document.createElement('div');
     wrapper.className = 'wide-table-box';
 
@@ -319,10 +319,9 @@ function enhanceWideTables(rootEl) {
     toolbar.innerHTML = `
       <div class="flex items-center gap-2 text-xs font-semibold tx-sec">
         <span class="badge-blue px-2 py-0.5 rounded-md font-bold">${colCount} columnas</span>
-        <span>Vista adaptada a pantalla completa (sin scroll horizontal)</span>
+        <span>Vista adaptada sin scroll horizontal</span>
       </div>
-      <button type="button" data-toggle-wide="${tIdx}"
-        class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+      <button type="button" data-toggle-wide="${tIdx}" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold transition">
         Ver como tabla compacta
       </button>
     `;
@@ -336,10 +335,8 @@ function enhanceWideTables(rootEl) {
       const nonEmpty = cells
         .map((td, idx) => ({ idx, label: headers[idx] || `Col ${idx + 1}`, html: td.innerHTML.trim(), text: td.textContent.trim() }))
         .filter((c) => c.text && c.text !== '-' && c.text !== '—');
-
       if (!nonEmpty.length) continue;
 
-      // Si solo tiene 1 o 2 celdas con texto y la primera está en negrita (ej. "1.4.2 Módulo Fichado QR" o "Subtotal"), es divisor de sección
       const isDivider =
         nonEmpty.length <= 2 &&
         (cells[0]?.querySelector('strong') || /^(Subtotal|TOTAL|Rama )/i.test(nonEmpty[0].text));
@@ -353,12 +350,8 @@ function enhanceWideTables(rootEl) {
       }
 
       card.className = 'wide-row-card';
-      // Llevar el código WBS de fila anterior si está vacío (como en TP8)
-      if (cells[0] && cells[0].textContent.trim()) {
-        lastFirstCol = cells[0].textContent.trim();
-      }
+      if (cells[0] && cells[0].textContent.trim()) lastFirstCol = cells[0].textContent.trim();
 
-      // Cabecera de la ficha con los 2 primeros campos relevantes
       const headItems = nonEmpty.slice(0, 2);
       const restItems = nonEmpty.slice(2);
       const contextPrefix = !cells[0]?.textContent.trim() && lastFirstCol ? `<span class="badge-blue px-2 py-0.5 rounded text-xs font-bold">${escapeHtml(lastFirstCol)}</span>` : '';
@@ -393,7 +386,6 @@ function enhanceWideTables(rootEl) {
       cardsList.appendChild(card);
     }
 
-    // Mover la tabla original dentro del wrapper (oculta inicialmente, con estilo compacto)
     const tableHolder = document.createElement('div');
     tableHolder.className = 'hidden p-3';
     table.classList.add('compact-grid');
@@ -438,6 +430,37 @@ function findBestSection(doc, sectionHint, highlight) {
     if (byText) return byText;
   }
   return doc.sections[0];
+}
+
+// Orden lógico de exposición para recorrer todas las cartas de una rama EDT
+function getBranchSequence(branch) {
+  const seq = [];
+  branch.origin.forEach((n, i) => seq.push({
+    key: `origin-${i}`,
+    ...n,
+    stageLabel: '1. Origen y Definición',
+    stageCue: `Dónde nace y qué exige ${branch.code} antes de planificarla.`,
+  }));
+  seq.push({
+    key: 'center',
+    ...branch.center,
+    detail: `${branch.pdts.map((p) => `${p.code} ${p.name} (${p.hours})`).join(' · ')}. Total: ${branch.hoursBase} h (+ ${branch.hoursRisk} h de riesgo) · Presupuesto ${branch.budget}.`,
+    stageLabel: '2. Eje Central — Paquetes EDT',
+    stageCue: `Cómo se descompone ${branch.code} en paquetes concretos con responsables, fechas y entregables.`,
+  });
+  branch.planning.forEach((n, i) => seq.push({
+    key: `planning-${i}`,
+    ...n,
+    stageLabel: '3. Planificación y Matrices',
+    stageCue: `Cómo se baja ${branch.code} a actividades, riesgos, horas, costos y compras.`,
+  }));
+  branch.governance.forEach((n, i) => seq.push({
+    key: `governance-${i}`,
+    ...n,
+    stageLabel: '4. Calidad, Cambios y Personas',
+    stageCue: `Cómo se controla la calidad, los cambios, las competencias y el desempeño en ${branch.code}.`,
+  }));
+  return seq;
 }
 
 // ---------------- GROUPED FULL-TEXT SEARCH ENGINE ----------------
@@ -507,6 +530,7 @@ function searchGroupedByDoc(rawQuery) {
 
 window.setMode = (mode) => {
   state.mode = mode;
+  state.spotlightOpen = false;
   pushNav();
   render();
 };
@@ -514,27 +538,73 @@ window.setMode = (mode) => {
 window.selectEdtBranch = (branchId) => {
   state.selectedBranchId = branchId;
   state.selectedEdtNodeKey = 'center';
+  state.spotlightOpen = false;
   state.mode = 'edt';
   pushNav();
   render();
 };
 
-window.selectEdtNode = (nodeKey) => {
+// Cada clic en una carta abre el Modo Exposición (Spotlight) directamente para mostrarle al profesor
+window.openEdtCard = (nodeKey) => {
   state.selectedEdtNodeKey = nodeKey;
+  state.spotlightOpen = true;
   pushNav();
   render();
-  setTimeout(() => {
-    const panel = document.getElementById('edt-evidence-panel');
-    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, 40);
+};
+
+window.startBranchTour = () => {
+  const branch = EDT_BRANCHES.find((b) => b.id === state.selectedBranchId) || EDT_BRANCHES[0];
+  const seq = getBranchSequence(branch);
+  if (!seq.length) return;
+  state.selectedEdtNodeKey = seq[0].key;
+  state.spotlightOpen = true;
+  pushNav();
+  render();
+};
+
+window.stepBranchSpotlight = (delta) => {
+  const branch = EDT_BRANCHES.find((b) => b.id === state.selectedBranchId) || EDT_BRANCHES[0];
+  const seq = getBranchSequence(branch);
+  const idx = seq.findIndex((s) => s.key === state.selectedEdtNodeKey);
+  const nextIdx = Math.max(0, Math.min(seq.length - 1, (idx === -1 ? 0 : idx) + delta));
+  state.selectedEdtNodeKey = seq[nextIdx].key;
+  state.spotlightOpen = true;
+  pushNav();
+  render();
+};
+
+window.closeSpotlight = () => {
+  if (!state.spotlightOpen) return;
+  state.spotlightOpen = false;
+  pushNav();
+  render();
 };
 
 window.runQuickSearch = (q) => {
   state.query = q;
   document.getElementById('global-search').value = q;
   state.mode = 'search';
+  state.spotlightOpen = false;
   pushNav();
   render();
+};
+
+window.toggleSearchDoc = (docId) => {
+  const id = String(docId);
+  if (state.expandedSearchDocs.has(id)) state.expandedSearchDocs.delete(id);
+  else state.expandedSearchDocs.add(id);
+  renderSearchView();
+};
+
+window.expandAllSearchDocs = () => {
+  const groups = searchGroupedByDoc(state.query);
+  groups.forEach((g) => state.expandedSearchDocs.add(g.doc.id));
+  renderSearchView();
+};
+
+window.collapseAllSearchDocs = () => {
+  state.expandedSearchDocs.clear();
+  renderSearchView();
 };
 
 window.openDocAt = (docId, highlightTerm = '', sectionTitle = '') => {
@@ -542,6 +612,7 @@ window.openDocAt = (docId, highlightTerm = '', sectionTitle = '') => {
   state.highlightTerm = highlightTerm || '';
   state.targetSectionTitle = sectionTitle || '';
   state.currentHitIndex = 0;
+  state.spotlightOpen = false;
   state.mode = 'reader';
   pushNav();
   render();
@@ -601,28 +672,116 @@ window.selectFlowStep = (idx) => {
 
 function render() {
   document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
+  renderSpotlight();
   if (state.mode === 'edt') return renderEdtDiagramView();
   if (state.mode === 'search') return renderSearchView();
   if (state.mode === 'flow') return renderFlowView();
   return renderReaderView();
 }
 
-// ---------------- VIEW 0: DIAGRAMA INTERACTIVO DE LAS 6 RAMAS EDT ----------------
+// ---------------- SPOTLIGHT / MODO EXPOSICIÓN DE CARTA EDT ----------------
 
-function resolveSelectedEdtNode(branch) {
-  const key = state.selectedEdtNodeKey || 'center';
-  if (key === 'center') {
-    return { ...branch.center, stageLabel: 'Paquetes de Trabajo (EDT)', detail: `${branch.hoursBase} h de desarrollo (+ ${branch.hoursRisk} h de riesgo) · Presupuesto ${branch.budget}` };
+function renderSpotlight() {
+  const root = document.getElementById('spotlight-root');
+  if (!root) return;
+  if (!state.spotlightOpen || state.mode !== 'edt') {
+    root.innerHTML = '';
+    document.body.style.overflow = '';
+    return;
   }
-  const [group, idxStr] = key.split('-');
-  const idx = Number(idxStr);
-  const list = branch[group];
-  if (list && list[idx]) {
-    const stageMap = { origin: 'Origen y Definición', planning: 'Planificación y Control', governance: 'Gobierno, Calidad y Personas' };
-    return { ...list[idx], stageLabel: stageMap[group] || 'Documento relacionado' };
-  }
-  return { ...branch.center, stageLabel: 'Paquetes de Trabajo (EDT)', detail: '' };
+
+  const branch = EDT_BRANCHES.find((b) => b.id === state.selectedBranchId) || EDT_BRANCHES[0];
+  const seq = getBranchSequence(branch);
+  const idx = Math.max(0, seq.findIndex((s) => s.key === state.selectedEdtNodeKey));
+  const item = seq[idx] || seq[0];
+  const prevItem = idx > 0 ? seq[idx - 1] : null;
+  const nextItem = idx < seq.length - 1 ? seq[idx + 1] : null;
+
+  const doc = getDocById(item.docId);
+  const matchedSection = findBestSection(doc, item.sectionHint, item.highlight);
+
+  document.body.style.overflow = 'hidden';
+  root.innerHTML = `
+    <div class="spotlight-backdrop" onclick="if (event.target === this) closeSpotlight()">
+      <div class="spotlight-card">
+        <!-- Header barra de exposición -->
+        <div class="surface-elevated border-x-0 border-t-0 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold">${branch.code}</span>
+            <span class="px-2.5 py-1 rounded-lg badge-blue text-xs font-bold">${doc.code}</span>
+            <span class="text-xs font-semibold tx-muted">Paso ${idx + 1} de ${seq.length} · ${item.stageLabel}</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="stepBranchSpotlight(-1)" ${!prevItem ? 'disabled' : ''}
+              class="btn-ghost px-3.5 py-1.5 rounded-xl text-xs font-semibold disabled:opacity-35 transition">
+              ← Anterior
+            </button>
+            <button onclick="stepBranchSpotlight(1)" ${!nextItem ? 'disabled' : ''}
+              class="btn-primary px-3.5 py-1.5 rounded-xl text-xs font-semibold disabled:opacity-35 transition">
+              Siguiente →
+            </button>
+            <button onclick="closeSpotlight()" title="Volver al diagrama (Esc o botón Atrás del mouse)"
+              class="btn-ghost px-3 py-1.5 rounded-xl text-xs font-bold transition ml-1">
+              ✕ Diagrama
+            </button>
+          </div>
+        </div>
+
+        <!-- Contenido scrolleable -->
+        <div class="spotlight-scroll">
+          <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b bd-main">
+            <div>
+              <h2 class="text-2xl sm:text-3xl font-bold tx-main leading-tight">${item.label}</h2>
+              <p class="text-sm tx-sec mt-1">
+                Documento: <strong class="tx-main">${doc.title}</strong> · Sección: <strong class="tx-accent">${escapeHtml(matchedSection ? matchedSection.title : doc.title)}</strong>
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openDocAt('${doc.id}', '', '${escapeHtml(matchedSection ? matchedSection.title : '').replace(/'/g, "\\'")}')"
+                class="btn-primary px-4 py-2 rounded-xl text-sm font-semibold transition">
+                Documento completo →
+              </button>
+              <a href="${doc.url}" target="_blank" class="btn-ghost px-3.5 py-2 rounded-xl text-sm font-semibold transition">
+                Confluence ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- Guía rápida para el expositor -->
+          <div class="mt-4 p-4 rounded-xl surface-elevated border-l-4" style="border-left-color: var(--accent);">
+            <div class="text-xs font-bold uppercase tracking-wider tx-accent mb-1">Qué explicar en este punto</div>
+            <div class="text-base font-semibold tx-main">${escapeHtml(item.detail || item.label)}</div>
+            <div class="text-sm tx-sec mt-1">${escapeHtml(item.stageCue)}</div>
+          </div>
+
+          <!-- Sección teórica real de Confluence -->
+          <div id="spotlight-md" class="md-body mt-5">
+            ${renderMarkdown(matchedSection ? matchedSection.text : doc.markdown, '')}
+          </div>
+        </div>
+
+        <!-- Footer: siguiente paso conectado -->
+        <div class="surface-subtle border-x-0 border-b-0 px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="tx-muted">
+            ${prevItem ? `Anterior: <button onclick="stepBranchSpotlight(-1)" class="tx-sec hover:underline font-semibold">${prevItem.docCode} — ${prevItem.label}</button>` : 'Inicio del recorrido de esta rama'}
+          </div>
+          <div>
+            ${
+              nextItem
+                ? `<button onclick="stepBranchSpotlight(1)" class="tx-accent hover:underline font-bold">Siguiente conexión: ${nextItem.docCode} — ${nextItem.label} →</button>`
+                : `<button onclick="closeSpotlight()" class="tx-accent hover:underline font-bold">✓ Fin de la rama · Volver al diagrama</button>`
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  enhanceWideTables(document.getElementById('spotlight-md'));
 }
+
+// ---------------- VIEW 0: DIAGRAMA INTERACTIVO DE LAS 6 RAMAS EDT ----------------
 
 function drawEdtConnectors() {
   const wrap = document.getElementById('edt-diagram-wrap');
@@ -690,17 +849,21 @@ function drawEdtConnectors() {
 function renderEdtDiagramView() {
   const main = document.getElementById('app-main');
   const branch = EDT_BRANCHES.find((b) => b.id === state.selectedBranchId) || EDT_BRANCHES[0];
-  const selected = resolveSelectedEdtNode(branch);
-  const doc = getDocById(selected.docId);
-  const matchedSection = findBestSection(doc, selected.sectionHint, selected.highlight);
+  const seq = getBranchSequence(branch);
 
   main.innerHTML = `
-    <div class="space-y-6">
+    <div class="space-y-5">
+      <!-- 6-Branch Selector -->
       <div class="surface rounded-2xl p-5 sm:p-6">
-        <div class="mb-4">
-          <span class="text-xs font-bold uppercase tracking-wider tx-accent">Mapa Integral de Relaciones · 6 Ramas EDT</span>
-          <h1 class="text-2xl sm:text-3xl font-bold tx-main tracking-tight mt-0.5">Elegí una rama de la EDT y navegá toda su documentación</h1>
-          <p class="text-sm tx-sec mt-1">Hacé clic en cualquier cuadrado del diagrama para ver su respaldo teórico abajo. Navegá atrás y adelante con los botones laterales del mouse.</p>
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider tx-accent">Presentación Interactiva · 6 Ramas EDT</span>
+            <h1 class="text-2xl sm:text-3xl font-bold tx-main tracking-tight mt-0.5">Elegí una rama y hacé clic en cualquier carta para exponerla</h1>
+          </div>
+          <button onclick="startBranchTour()"
+            class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold shadow transition flex items-center gap-2 shrink-0">
+            <span>▶ Exponer ${branch.code} paso a paso (${seq.length} cartas)</span>
+          </button>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
@@ -724,11 +887,12 @@ function renderEdtDiagramView() {
         </div>
       </div>
 
+      <!-- INTERACTIVE 4-STAGE VISUAL DIAGRAM -->
       <div class="surface rounded-2xl p-5 sm:p-6 overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
           <div class="flex items-center gap-2.5">
             <span class="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold">${branch.code}</span>
-            <h2 class="text-lg font-bold tx-main">${branch.title}</h2>
+            <h2 class="text-xl font-bold tx-main">${branch.title}</h2>
           </div>
           <div class="text-sm tx-sec">
             Responsable: <strong class="tx-main">${branch.owner}</strong> · ${branch.hoursBase} h (+${branch.hoursRisk} h riesgo) · ${branch.budget}
@@ -739,6 +903,7 @@ function renderEdtDiagramView() {
           <svg id="edt-svg-lines" class="hidden lg:block absolute inset-0 pointer-events-none z-0"></svg>
 
           <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <!-- Col 1: Origen -->
             <div class="lg:col-span-3 space-y-2.5">
               <div class="text-xs font-bold uppercase tracking-wider tx-muted px-1">1. Origen y Definición</div>
               ${branch.origin
@@ -746,9 +911,12 @@ function renderEdtDiagramView() {
                   const key = `origin-${i}`;
                   const act = state.selectedEdtNodeKey === key;
                   return `
-                  <button data-edt-group="origin" data-edt-key="${key}" onclick="selectEdtNode('${key}')"
+                  <button data-edt-group="origin" data-edt-key="${key}" onclick="openEdtCard('${key}')"
                     class="edt-node w-full text-left p-3.5 rounded-xl transition ${act ? 'active' : ''}">
-                    <span class="inline-block text-xs font-bold px-2 py-0.5 rounded badge-amber">${n.docCode}</span>
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="inline-block text-xs font-bold px-2 py-0.5 rounded badge-amber">${n.docCode}</span>
+                      <span class="text-xs tx-accent font-semibold">Exponer ↗</span>
+                    </div>
                     <div class="text-sm font-bold tx-main mt-1.5 leading-snug">${n.label}</div>
                     <p class="text-xs tx-sec mt-1 leading-relaxed">${n.detail}</p>
                   </button>`;
@@ -756,9 +924,10 @@ function renderEdtDiagramView() {
                 .join('')}
             </div>
 
+            <!-- Col 2: Center Hub — Rama EDT -->
             <div class="lg:col-span-3">
               <div class="text-xs font-bold uppercase tracking-wider tx-accent px-1 mb-2.5">2. Rama EDT (Eje)</div>
-              <div id="edt-node-center" onclick="selectEdtNode('center')"
+              <div id="edt-node-center" onclick="openEdtCard('center')"
                 style="background: var(--hub-bg);"
                 class="cursor-pointer rounded-2xl border-2 p-5 text-white transition ${
                   state.selectedEdtNodeKey === 'center' ? 'border-sky-400 shadow-lg ring-4 ring-sky-400/20' : 'border-slate-600 hover:border-sky-400'
@@ -771,7 +940,7 @@ function renderEdtDiagramView() {
                 <div class="text-xs text-slate-300 mt-1">Presupuesto: <strong class="text-white">${branch.budget}</strong></div>
 
                 <div class="mt-4 pt-3 border-t border-white/15 space-y-2">
-                  <div class="text-xs font-semibold text-slate-300">Paquetes (clic para abrir PDT):</div>
+                  <div class="text-xs font-semibold text-slate-300">Paquetes (clic para abrir ficha PDT):</div>
                   ${branch.pdts
                     .map(
                       (p) => `
@@ -791,6 +960,7 @@ function renderEdtDiagramView() {
               </div>
             </div>
 
+            <!-- Col 3: Planificación -->
             <div class="lg:col-span-3 space-y-2.5">
               <div class="text-xs font-bold uppercase tracking-wider tx-muted px-1">3. Planificación y Matrices</div>
               ${branch.planning
@@ -798,9 +968,12 @@ function renderEdtDiagramView() {
                   const key = `planning-${i}`;
                   const act = state.selectedEdtNodeKey === key;
                   return `
-                  <button data-edt-group="planning" data-edt-key="${key}" onclick="selectEdtNode('${key}')"
+                  <button data-edt-group="planning" data-edt-key="${key}" onclick="openEdtCard('${key}')"
                     class="edt-node w-full text-left p-3.5 rounded-xl transition ${act ? 'active' : ''}">
-                    <span class="inline-block text-xs font-bold px-2 py-0.5 rounded badge-blue">${n.docCode}</span>
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="inline-block text-xs font-bold px-2 py-0.5 rounded badge-blue">${n.docCode}</span>
+                      <span class="text-xs tx-accent font-semibold">Exponer ↗</span>
+                    </div>
                     <div class="text-sm font-bold tx-main mt-1.5 leading-snug">${n.label}</div>
                     <p class="text-xs tx-sec mt-1 leading-relaxed">${n.detail}</p>
                   </button>`;
@@ -808,6 +981,7 @@ function renderEdtDiagramView() {
                 .join('')}
             </div>
 
+            <!-- Col 4: Calidad, Cambios y Personas -->
             <div class="lg:col-span-3 space-y-2.5">
               <div class="text-xs font-bold uppercase tracking-wider tx-muted px-1">4. Calidad, Cambios y Personas</div>
               ${branch.governance
@@ -815,9 +989,12 @@ function renderEdtDiagramView() {
                   const key = `governance-${i}`;
                   const act = state.selectedEdtNodeKey === key;
                   return `
-                  <button data-edt-group="governance" data-edt-key="${key}" onclick="selectEdtNode('${key}')"
+                  <button data-edt-group="governance" data-edt-key="${key}" onclick="openEdtCard('${key}')"
                     class="edt-node w-full text-left p-3.5 rounded-xl transition ${act ? 'active' : ''}">
-                    <span class="inline-block text-xs font-bold px-2 py-0.5 rounded badge-green">${n.docCode}</span>
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="inline-block text-xs font-bold px-2 py-0.5 rounded badge-green">${n.docCode}</span>
+                      <span class="text-xs tx-accent font-semibold">Exponer ↗</span>
+                    </div>
                     <div class="text-sm font-bold tx-main mt-1.5 leading-snug">${n.label}</div>
                     <p class="text-xs tx-sec mt-1 leading-relaxed">${n.detail}</p>
                   </button>`;
@@ -827,55 +1004,33 @@ function renderEdtDiagramView() {
           </div>
         </div>
       </div>
-
-      <div id="edt-evidence-panel" class="surface rounded-2xl p-6 sm:p-8" style="border-width: 2px; border-color: var(--accent-border);">
-        <div class="flex flex-wrap items-start justify-between gap-4 pb-5 border-b bd-main">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold">${branch.code}</span>
-              <span class="px-3 py-1 rounded-lg badge-blue text-xs font-bold">${doc.code}</span>
-              <span class="text-xs font-medium tx-muted">${selected.stageLabel}</span>
-            </div>
-            <h2 class="text-2xl sm:text-3xl font-bold tx-main mt-2">${selected.label}</h2>
-            <p class="text-sm tx-sec mt-1">
-              Documento: <strong class="tx-main">${doc.title}</strong> · Sección enfocada: <strong class="tx-accent">${escapeHtml(matchedSection ? matchedSection.title : doc.title)}</strong>
-            </p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2.5">
-            <button onclick="openDocAt('${doc.id}', '', '${escapeHtml(matchedSection ? matchedSection.title : '').replace(/'/g, "\\'")}')"
-              class="btn-primary px-4 py-2.5 rounded-xl text-sm font-semibold transition">
-              Abrir documento completo →
-            </button>
-            <a href="${doc.url}" target="_blank"
-              class="btn-ghost px-4 py-2.5 rounded-xl text-sm font-semibold transition">
-              Confluence ↗
-            </a>
-          </div>
-        </div>
-
-        <div id="edt-evidence-md" class="md-body mt-6">
-          ${renderMarkdown(matchedSection ? matchedSection.text : doc.markdown, '')}
-        </div>
-      </div>
     </div>
   `;
 
-  enhanceWideTables(document.getElementById('edt-evidence-md'));
   requestAnimationFrame(drawEdtConnectors);
 }
 
-// ---------------- VIEW 1: BUSCADOR AGRUPADO POR DOCUMENTO ----------------
+// ---------------- VIEW 1: BUSCADOR CON BARRAS COLAPSABLES POR DOCUMENTO ----------------
 
 function renderSearchView() {
   const main = document.getElementById('app-main');
   const groups = searchGroupedByDoc(state.query);
   const totalSections = groups.reduce((acc, g) => acc + g.totalMatches, 0);
 
+  // Cuando cambia la búsqueda: si hay 1 solo documento se abre; si hay varios arrancan colapsados en barras para ver todos de un vistazo
+  if (state.query !== state.lastSearchQuery) {
+    state.lastSearchQuery = state.query;
+    state.expandedSearchDocs.clear();
+    if (groups.length === 1) {
+      state.expandedSearchDocs.add(groups[0].doc.id);
+    }
+  }
+
   main.innerHTML = `
-    <div class="space-y-6">
+    <div class="space-y-5">
       <div class="surface rounded-2xl p-6">
-        <h1 class="text-2xl font-bold tx-main tracking-tight">Buscador rápido para defensa del proyecto</h1>
-        <p class="text-sm tx-sec mt-1">Los resultados se agrupan en <strong class="tx-main">una tarjeta por documento</strong> con todas sus secciones coincidentes adentro.</p>
+        <h1 class="text-2xl sm:text-3xl font-bold tx-main tracking-tight">Buscador rápido para defensa del proyecto</h1>
+        <p class="text-sm tx-sec mt-1">Cada documento aparece como una <strong class="tx-main">barra desplegable</strong> para ver de un vistazo en qué documentos aparece tu búsqueda y abrir solo el que necesitás.</p>
 
         <div class="mt-4 flex flex-wrap gap-2">
           ${QUICK_CHIPS.map(
@@ -907,50 +1062,75 @@ function renderSearchView() {
           </div>
         </div>`
           : `
-        <div class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base font-semibold tx-sec">
+        <div class="space-y-3">
+          <!-- Barra de control: Expandir / Contraer todos -->
+          <div class="surface-elevated rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-sm sm:text-base font-semibold tx-sec">
               Encontrado en <span class="tx-main font-bold">${groups.length} documento(s)</span> (${totalSections} secciones) para <span class="tx-accent font-bold">"${escapeHtml(state.query)}"</span>
             </h2>
-            <button onclick="runQuickSearch('')" class="text-sm tx-accent hover:underline font-medium">Limpiar búsqueda</button>
+            <div class="flex flex-wrap items-center gap-2">
+              ${
+                groups.length > 0
+                  ? `<button onclick="expandAllSearchDocs()" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold">Expandir todos</button>
+                     <button onclick="collapseAllSearchDocs()" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold">Ocultar todos</button>`
+                  : ''
+              }
+              <button onclick="runQuickSearch('')" class="text-xs tx-accent hover:underline font-semibold ml-1">Limpiar</button>
+            </div>
           </div>
 
           ${
             groups.length === 0
               ? '<div class="surface rounded-2xl p-8 text-center tx-sec">No se encontraron coincidencias. Probá con otro término o código (ej. <code>RS-01</code>, <code>geofencing</code>, <code>Hostinger</code>).</div>'
               : groups
-                  .map(
-                    (g) => `
+                  .map((g) => {
+                    const isOpen = state.expandedSearchDocs.has(g.doc.id);
+                    return `
                 <div class="surface rounded-2xl overflow-hidden">
-                  <div class="surface-elevated border-x-0 border-t-0 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2.5">
+                  <!-- Barra colapsable del documento -->
+                  <div onclick="toggleSearchDoc('${g.doc.id}')"
+                    class="surface-elevated border-0 px-5 py-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:brightness-110 transition">
+                    <div class="flex flex-wrap items-center gap-3">
+                      <svg class="w-4 h-4 tx-accent accordion-chevron ${isOpen ? 'open' : ''}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                      </svg>
                       <span class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold">${g.doc.code}</span>
-                      <span class="text-lg font-bold tx-main">${g.doc.shortTitle}</span>
+                      <span class="text-base sm:text-lg font-bold tx-main">${g.doc.shortTitle}</span>
                       <span class="px-2.5 py-0.5 rounded-full badge-blue text-xs font-semibold">
-                        ${g.totalMatches} ${g.totalMatches === 1 ? 'sección' : 'secciones'}
+                        ${g.totalMatches} ${g.totalMatches === 1 ? 'coincidencia' : 'coincidencias'}
                       </span>
                     </div>
-                    <button onclick="openDocAt('${g.doc.id}', '${escapeHtml(state.query).replace(/'/g, "\\'")}', '')"
-                      class="text-sm font-semibold tx-accent hover:underline">Abrir documento →</button>
+                    <div class="flex items-center gap-3">
+                      <span class="text-xs tx-muted font-medium">${isOpen ? 'Ocultar coincidencias' : 'Ver coincidencias'}</span>
+                      <button onclick="event.stopPropagation(); openDocAt('${g.doc.id}', '${escapeHtml(state.query).replace(/'/g, "\\'")}', '')"
+                        class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold tx-accent">
+                        Abrir doc →
+                      </button>
+                    </div>
                   </div>
 
-                  <div class="divide-y bd-main">
-                    ${g.matches
-                      .map(
-                        (m) => `
-                      <div onclick="openDocAt('${g.doc.id}', '${escapeHtml(state.query).replace(/'/g, "\\'")}', '${escapeHtml(m.sectionTitle).replace(/'/g, "\\'")}')"
-                        class="px-6 py-4 hover:bg-sky-500/10 cursor-pointer transition">
-                        <div class="flex items-center justify-between gap-2 mb-1">
-                          <span class="text-sm font-semibold tx-main">${highlightHtmlText(escapeHtml(m.sectionTitle), state.query)}</span>
-                          <span class="text-xs font-semibold tx-accent shrink-0">Ir a sección →</span>
-                        </div>
-                        <p class="text-sm tx-sec leading-relaxed">${highlightHtmlText(escapeHtml(m.snippet), state.query)}</p>
-                      </div>`
-                      )
-                      .join('')}
-                  </div>
-                </div>`
-                  )
+                  <!-- Lista de coincidencias dentro de este documento (oculta hasta expandir) -->
+                  ${
+                    isOpen
+                      ? `<div class="divide-y bd-main border-t bd-main">
+                          ${g.matches
+                            .map(
+                              (m) => `
+                            <div onclick="openDocAt('${g.doc.id}', '${escapeHtml(state.query).replace(/'/g, "\\'")}', '${escapeHtml(m.sectionTitle).replace(/'/g, "\\'")}')"
+                              class="px-6 py-4 hover:bg-sky-500/10 cursor-pointer transition">
+                              <div class="flex items-center justify-between gap-2 mb-1">
+                                <span class="text-sm font-semibold tx-main">${highlightHtmlText(escapeHtml(m.sectionTitle), state.query)}</span>
+                                <span class="text-xs font-semibold tx-accent shrink-0">Ir a sección →</span>
+                              </div>
+                              <p class="text-sm tx-sec leading-relaxed">${highlightHtmlText(escapeHtml(m.snippet), state.query)}</p>
+                            </div>`
+                            )
+                            .join('')}
+                        </div>`
+                      : ''
+                  }
+                </div>`;
+                  })
                   .join('')
           }
         </div>`
@@ -974,7 +1154,7 @@ function renderFlowView() {
         <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider tx-accent">${flow.badge}</span>
-            <h1 class="text-2xl font-bold tx-main tracking-tight mt-0.5">${flow.title}</h1>
+            <h1 class="text-2xl sm:text-3xl font-bold tx-main tracking-tight mt-0.5">${flow.title}</h1>
             <p class="text-sm tx-sec mt-1">${flow.subtitle}</p>
           </div>
           <div class="flex items-center gap-2">
@@ -1030,7 +1210,7 @@ function renderFlowView() {
               <span class="px-3 py-1 rounded-lg badge-blue text-xs font-bold">${doc.code}</span>
               <span class="text-sm font-semibold tx-sec">${doc.title}</span>
             </div>
-            <h2 class="text-xl sm:text-2xl font-bold tx-main mt-2">${node.title}</h2>
+            <h2 class="text-2xl sm:text-3xl font-bold tx-main mt-2">${node.title}</h2>
             <p class="text-sm tx-sec mt-1">Sección exacta en Confluence: <strong class="tx-accent">${escapeHtml(matchedSection ? matchedSection.title : doc.title)}</strong></p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
@@ -1054,7 +1234,7 @@ function renderFlowView() {
   enhanceWideTables(document.getElementById('flow-evidence-md'));
 }
 
-// ---------------- VIEW 3: LECTOR COMPLETO DE DOCUMENTOS (ANCHO COMPLETO + SIN SCROLL HORIZONTAL) ----------------
+// ---------------- VIEW 3: LECTOR COMPLETO DE DOCUMENTOS ----------------
 
 function renderReaderView() {
   const main = document.getElementById('app-main');
@@ -1151,6 +1331,7 @@ let searchDebounce = null;
 const searchInput = document.getElementById('global-search');
 searchInput.addEventListener('input', (e) => {
   state.query = e.target.value;
+  state.spotlightOpen = false;
   const wasSearch = state.mode === 'search';
   state.mode = 'search';
   clearTimeout(searchDebounce);
@@ -1167,16 +1348,28 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     searchInput.focus();
     searchInput.select();
+    return;
+  }
+  if (e.key === 'Escape' && state.spotlightOpen) {
+    e.preventDefault();
+    closeSpotlight();
+    return;
   }
   if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); navBack(); return; }
   if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); navForward(); return; }
-  if (state.mode === 'flow' && document.activeElement !== searchInput) {
-    if (e.key === 'ArrowRight') selectFlowStep(state.selectedStepIndex + 1);
-    if (e.key === 'ArrowLeft') selectFlowStep(state.selectedStepIndex - 1);
+
+  if (document.activeElement !== searchInput) {
+    if (state.mode === 'edt' && state.spotlightOpen) {
+      if (e.key === 'ArrowRight') { e.preventDefault(); stepBranchSpotlight(1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); stepBranchSpotlight(-1); }
+    } else if (state.mode === 'flow') {
+      if (e.key === 'ArrowRight') selectFlowStep(state.selectedStepIndex + 1);
+      if (e.key === 'ArrowLeft') selectFlowStep(state.selectedStepIndex - 1);
+    }
   }
 });
 
-// Init theme, font size, history, and view
+// Init font size, theme, history, and view
 applyFontSize();
 applyTheme();
 pushNav();
