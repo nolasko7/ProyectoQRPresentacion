@@ -15,7 +15,9 @@ const state = {
   lastSearchQuery: '',
   expandedSearchDocs: new Set(),
   selectedBranchId: EDT_BRANCHES[0] ? EDT_BRANCHES[0].id : '1.1',
-  selectedEdtNodeKey: 'center',
+  selectedPdtCode: null, // null = Toda la Rama | '1.1.2' = enfocado en ese paquete EDT
+  pdtFilterActive: true,
+  selectedEdtNodeKey: EDT_BRANCHES[0] && EDT_BRANCHES[0].pdts[0] ? `pdt-${EDT_BRANCHES[0].pdts[0].code}` : 'center',
   spotlightOpen: false,
   selectedFlowId: FLOWS[0] ? FLOWS[0].id : null,
   selectedStepIndex: 0,
@@ -70,6 +72,7 @@ function snapshotState() {
     mode: state.mode,
     query: state.query,
     selectedBranchId: state.selectedBranchId,
+    selectedPdtCode: state.selectedPdtCode,
     selectedEdtNodeKey: state.selectedEdtNodeKey,
     spotlightOpen: state.spotlightOpen,
     selectedFlowId: state.selectedFlowId,
@@ -86,6 +89,7 @@ function sameSnapshot(a, b) {
     a.mode === b.mode &&
     a.query === b.query &&
     a.selectedBranchId === b.selectedBranchId &&
+    a.selectedPdtCode === b.selectedPdtCode &&
     a.selectedEdtNodeKey === b.selectedEdtNodeKey &&
     a.spotlightOpen === b.spotlightOpen &&
     a.selectedFlowId === b.selectedFlowId &&
@@ -131,6 +135,7 @@ function applySnapshot(snap) {
   state.mode = snap.mode;
   state.query = snap.query;
   state.selectedBranchId = snap.selectedBranchId;
+  state.selectedPdtCode = snap.selectedPdtCode || null;
   state.selectedEdtNodeKey = snap.selectedEdtNodeKey || 'center';
   state.spotlightOpen = Boolean(snap.spotlightOpen);
   state.selectedFlowId = snap.selectedFlowId;
@@ -639,34 +644,72 @@ function findBestSection(doc, sectionHint, highlight) {
   return doc.sections[0];
 }
 
-// Orden lógico de exposición para recorrer todas las cartas de una rama EDT
-function getBranchSequence(branch) {
+function makePdtRegex(pdtCode) {
+  const escaped = String(pdtCode || '').replace(/\./g, '\\.');
+  return new RegExp(`(^|[^\\d.])${escaped}(?!\\d)`);
+}
+
+function findBestSectionForItem(doc, item, pdtCode) {
+  if (!doc || !doc.sections.length) return null;
+  if (item.isPdt && item.pdtCode) {
+    return findBestSection(doc, item.pdtCode, item.pdtCode);
+  }
+  const defaultSec = findBestSection(doc, item.sectionHint, item.highlight);
+  if (pdtCode) {
+    const rx = makePdtRegex(pdtCode);
+    if (defaultSec && rx.test(defaultSec.text)) return defaultSec;
+    const byPdtTitle = doc.sections.find((s) => rx.test(s.title));
+    if (byPdtTitle) return byPdtTitle;
+    const byPdtText = doc.sections.find((s) => rx.test(s.text));
+    if (byPdtText) return byPdtText;
+  }
+  return defaultSec;
+}
+
+// Orden lógico de exposición para recorrer toda una rama EDT o enfocarse en un PDT puntual (ej. 1.1.2)
+function getBranchSequence(branch, pdtCode = state.selectedPdtCode) {
   const seq = [];
+  const activePdt = pdtCode ? branch.pdts.find((p) => p.code === pdtCode) : null;
+  const scopeLabel = activePdt ? `el PDT ${activePdt.code} (${activePdt.name})` : branch.code;
+
   branch.origin.forEach((n, i) => seq.push({
     key: `origin-${i}`,
     ...n,
     stageLabel: '1. Origen y Definición',
-    stageCue: `Dónde nace y qué exige ${branch.code} antes de planificarla.`,
+    stageCue: `Dónde nace y qué exige ${scopeLabel} antes de planificarlo.`,
   }));
-  seq.push({
-    key: 'center',
-    ...branch.center,
-    detail: `${branch.pdts.map((p) => `${p.code} ${p.name} (${p.hours})`).join(' · ')}. Total: ${branch.hoursBase} h (+ ${branch.hoursRisk} h de riesgo) · Presupuesto ${branch.budget}.`,
-    stageLabel: '2. Eje Central — Paquetes EDT',
-    stageCue: `Cómo se descompone ${branch.code} en paquetes concretos con responsables, fechas y entregables.`,
-  });
+
+  const pdtsToShow = activePdt ? [activePdt] : branch.pdts;
+  pdtsToShow.forEach((p) => seq.push({
+    key: `pdt-${p.code}`,
+    isPdt: true,
+    pdtCode: p.code,
+    docId: '1179649',
+    docCode: 'TP5 · EDT',
+    label: `${p.code} — ${p.name}`,
+    sectionHint: p.code,
+    highlight: p.code,
+    detail: `Paquete ${p.code} (${p.hours} · ${p.dates}). Responsable de ${branch.code}: ${branch.owner}.`,
+    stageLabel: '2. Eje Central — Ficha PDT (EDT)',
+    stageCue: activePdt
+      ? `Ficha oficial del paquete ${p.code} en el Diccionario EDT (objetivo, actividades, fechas y criterios de aceptación).`
+      : `Paquete ${p.code} dentro de ${branch.code} (total rama: ${branch.hoursBase} h + ${branch.hoursRisk} h riesgo · ${branch.budget}).`,
+  }));
+
   branch.planning.forEach((n, i) => seq.push({
     key: `planning-${i}`,
     ...n,
     stageLabel: '3. Planificación y Matrices',
-    stageCue: `Cómo se baja ${branch.code} a actividades, riesgos, horas, costos y compras.`,
+    stageCue: `Cómo se baja ${scopeLabel} a actividades, riesgos, horas, costos y compras.`,
   }));
+
   branch.governance.forEach((n, i) => seq.push({
     key: `governance-${i}`,
     ...n,
     stageLabel: '4. Calidad, Cambios y Personas',
-    stageCue: `Cómo se controla la calidad, los cambios, las competencias y el desempeño en ${branch.code}.`,
+    stageCue: `Cómo se controla la calidad, los cambios, las competencias y el desempeño en ${scopeLabel}.`,
   }));
+
   return seq;
 }
 
@@ -743,17 +786,55 @@ window.setMode = (mode) => {
 };
 
 window.selectEdtBranch = (branchId) => {
-  state.selectedBranchId = branchId;
-  state.selectedEdtNodeKey = 'center';
+  const branch = EDT_BRANCHES.find((b) => b.id === branchId) || EDT_BRANCHES[0];
+  state.selectedBranchId = branch.id;
+  state.selectedPdtCode = null;
+  state.pdtFilterActive = true;
+  state.selectedEdtNodeKey = branch.pdts[0] ? `pdt-${branch.pdts[0].code}` : 'center';
   state.spotlightOpen = false;
   state.mode = 'edt';
   pushNav();
   render();
 };
 
+window.selectEdtPdt = (pdtCode) => {
+  const branch = EDT_BRANCHES.find((b) => b.id === state.selectedBranchId) || EDT_BRANCHES[0];
+  state.selectedPdtCode = pdtCode || null;
+  state.pdtFilterActive = true;
+  if (pdtCode) {
+    state.selectedEdtNodeKey = `pdt-${pdtCode}`;
+  } else if (branch.pdts[0]) {
+    state.selectedEdtNodeKey = `pdt-${branch.pdts[0].code}`;
+  }
+  pushNav();
+  render();
+};
+
+window.focusSpotlightPdt = (pdtCode) => {
+  state.selectedPdtCode = pdtCode || null;
+  state.pdtFilterActive = true;
+  if (pdtCode && state.selectedEdtNodeKey.startsWith('pdt-')) {
+    state.selectedEdtNodeKey = `pdt-${pdtCode}`;
+  }
+  pushNav();
+  render();
+};
+
+window.togglePdtFilter = () => {
+  state.pdtFilterActive = !state.pdtFilterActive;
+  renderSpotlight();
+};
+
 // Cada clic en una carta abre el Modo Exposición (Spotlight) directamente para mostrarle al profesor
 window.openEdtCard = (nodeKey) => {
+  if (nodeKey.startsWith('pdt-') && state.selectedPdtCode) {
+    const clickedCode = nodeKey.slice(4);
+    if (clickedCode !== state.selectedPdtCode) {
+      state.selectedPdtCode = clickedCode;
+    }
+  }
   state.selectedEdtNodeKey = nodeKey;
+  state.pdtFilterActive = true;
   state.spotlightOpen = true;
   pushNav();
   render();
@@ -761,9 +842,10 @@ window.openEdtCard = (nodeKey) => {
 
 window.startBranchTour = () => {
   const branch = EDT_BRANCHES.find((b) => b.id === state.selectedBranchId) || EDT_BRANCHES[0];
-  const seq = getBranchSequence(branch);
+  const seq = getBranchSequence(branch, state.selectedPdtCode);
   if (!seq.length) return;
   state.selectedEdtNodeKey = seq[0].key;
+  state.pdtFilterActive = true;
   state.spotlightOpen = true;
   pushNav();
   render();
@@ -771,10 +853,11 @@ window.startBranchTour = () => {
 
 window.stepBranchSpotlight = (delta) => {
   const branch = EDT_BRANCHES.find((b) => b.id === state.selectedBranchId) || EDT_BRANCHES[0];
-  const seq = getBranchSequence(branch);
+  const seq = getBranchSequence(branch, state.selectedPdtCode);
   const idx = seq.findIndex((s) => s.key === state.selectedEdtNodeKey);
   const nextIdx = Math.max(0, Math.min(seq.length - 1, (idx === -1 ? 0 : idx) + delta));
   state.selectedEdtNodeKey = seq[nextIdx].key;
+  state.pdtFilterActive = true;
   state.spotlightOpen = true;
   pushNav();
   render();
@@ -888,6 +971,117 @@ function render() {
 
 // ---------------- SPOTLIGHT / MODO EXPOSICIÓN DE CARTA EDT ----------------
 
+function applyPdtFocusToSpotlight(mdEl, pdtCode, item) {
+  const banner = document.getElementById('spotlight-filter-banner');
+  if (!mdEl || !banner) return;
+  if (!pdtCode || item.isPdt) {
+    banner.innerHTML = '';
+    return;
+  }
+
+  const rx = makePdtRegex(pdtCode);
+  let totalItems = 0;
+  let shownItems = 0;
+  let didFilter = false;
+
+  if (state.pdtFilterActive) {
+    // 1. Filtrar tablas anchas (Vista Fichas + Tabla Compacta)
+    mdEl.querySelectorAll('.wide-table-box').forEach((box) => {
+      const cards = Array.from(box.querySelectorAll('.wide-cards-list > .wide-row-card'));
+      if (cards.length <= 1) return;
+
+      const headerMatched = cards.filter((c) => {
+        const hdr = c.querySelector('.wide-row-header') || c;
+        return rx.test(hdr.textContent);
+      });
+      const matchedSet = new Set(
+        headerMatched.length > 0 ? headerMatched : cards.filter((c) => rx.test(c.textContent))
+      );
+
+      if (matchedSet.size > 0 && matchedSet.size < cards.length) {
+        cards.forEach((c) => {
+          if (!matchedSet.has(c)) c.style.display = 'none';
+        });
+
+        // Filtrar también la tabla compacta interna
+        const compactRows = Array.from(box.querySelectorAll('table tbody tr'));
+        let inMatchedBlock = false;
+        compactRows.forEach((tr) => {
+          if (tr.classList.contains('table-section-row')) {
+            inMatchedBlock = rx.test(tr.textContent);
+            if (!inMatchedBlock) tr.style.display = 'none';
+            return;
+          }
+          const primaryText = headerMatched.length > 0
+            ? Array.from(tr.children).slice(0, 3).map((td) => td.textContent).join(' ')
+            : tr.textContent;
+          const rowHit = rx.test(primaryText) || (inMatchedBlock && !tr.children[0]?.textContent.trim());
+          if (!rowHit) tr.style.display = 'none';
+        });
+
+        didFilter = true;
+        totalItems += cards.length;
+        shownItems += matchedSet.size;
+      }
+    });
+
+    // 2. Filtrar tablas normales (< 8 cols) que no están dentro de .wide-table-box
+    mdEl.querySelectorAll('table').forEach((table) => {
+      if (table.closest('.wide-table-box')) return;
+      const rows = Array.from(table.querySelectorAll('tbody tr'));
+      const dataRows = rows.filter((tr) => !tr.classList.contains('table-section-row'));
+      if (dataRows.length <= 1) return;
+
+      const matchedRows = dataRows.filter((tr) => rx.test(tr.textContent));
+      if (matchedRows.length > 0 && matchedRows.length < dataRows.length) {
+        const matchedSet = new Set(matchedRows);
+        dataRows.forEach((tr) => {
+          if (!matchedSet.has(tr)) tr.style.display = 'none';
+        });
+        // Ocultar encabezados divisores vacíos
+        let currentSection = null;
+        let sectionHasVisible = false;
+        rows.forEach((tr) => {
+          if (tr.classList.contains('table-section-row')) {
+            if (currentSection && !sectionHasVisible) currentSection.style.display = 'none';
+            currentSection = tr;
+            sectionHasVisible = false;
+          } else if (tr.style.display !== 'none') {
+            sectionHasVisible = true;
+          }
+        });
+        if (currentSection && !sectionHasVisible) currentSection.style.display = 'none';
+
+        didFilter = true;
+        totalItems += dataRows.length;
+        shownItems += matchedRows.length;
+      }
+    });
+  }
+
+  if (didFilter) {
+    banner.innerHTML = `
+      <div class="mt-4 px-4 py-2.5 rounded-xl surface-elevated border bd-main flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="tx-sec">
+          Enfoque <strong class="tx-accent">${escapeHtml(pdtCode)}</strong>: mostrando <strong class="tx-main">${shownItems} de ${totalItems}</strong> registros de esta sección.
+        </span>
+        <button onclick="togglePdtFilter()" class="btn-ghost px-3 py-1 rounded-lg font-semibold tx-main">
+          Mostrar sección completa
+        </button>
+      </div>`;
+  } else if (!state.pdtFilterActive) {
+    banner.innerHTML = `
+      <div class="mt-4 px-4 py-2.5 rounded-xl surface-elevated border bd-main flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="tx-sec">Mostrando sección completa (filtro <strong class="tx-main">${escapeHtml(pdtCode)}</strong> desactivado).</span>
+        <button onclick="togglePdtFilter()" class="btn-primary px-3 py-1 rounded-lg font-semibold">
+          Filtrar solo ${escapeHtml(pdtCode)}
+        </button>
+      </div>`;
+  } else {
+    banner.innerHTML = '';
+  }
+}
+
 function renderSpotlight() {
   const root = document.getElementById('spotlight-root');
   if (!root) return;
@@ -898,14 +1092,14 @@ function renderSpotlight() {
   }
 
   const branch = EDT_BRANCHES.find((b) => b.id === state.selectedBranchId) || EDT_BRANCHES[0];
-  const seq = getBranchSequence(branch);
+  const seq = getBranchSequence(branch, state.selectedPdtCode);
   const idx = Math.max(0, seq.findIndex((s) => s.key === state.selectedEdtNodeKey));
   const item = seq[idx] || seq[0];
   const prevItem = idx > 0 ? seq[idx - 1] : null;
   const nextItem = idx < seq.length - 1 ? seq[idx + 1] : null;
 
   const doc = getDocById(item.docId);
-  const matchedSection = findBestSection(doc, item.sectionHint, item.highlight);
+  const matchedSection = findBestSectionForItem(doc, item, state.selectedPdtCode);
 
   document.body.style.overflow = 'hidden';
   root.innerHTML = `
@@ -915,6 +1109,14 @@ function renderSpotlight() {
         <div class="surface-elevated border-x-0 border-t-0 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2">
             <span class="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold">${branch.code}</span>
+            ${
+              state.selectedPdtCode
+                ? `<span class="px-2.5 py-1 rounded-lg badge-green text-xs font-bold">PDT ${escapeHtml(state.selectedPdtCode)}</span>
+                   <button onclick="focusSpotlightPdt(null)" class="btn-ghost px-2.5 py-1 rounded-lg text-xs font-semibold">Ver toda la rama</button>`
+                : item.isPdt
+                  ? `<button onclick="focusSpotlightPdt('${item.pdtCode}')" class="btn-ghost px-2.5 py-1 rounded-lg text-xs font-semibold tx-accent">Enfocar secuencia en ${item.pdtCode}</button>`
+                  : ''
+            }
             <span class="px-2.5 py-1 rounded-lg badge-blue text-xs font-bold">${doc.code}</span>
             <span class="text-xs font-semibold tx-muted">Paso ${idx + 1} de ${seq.length} · ${item.stageLabel}</span>
           </div>
@@ -936,7 +1138,7 @@ function renderSpotlight() {
         </div>
 
         <!-- Contenido scrolleable -->
-        <div class="spotlight-scroll">
+        <div id="spotlight-scroll-body" class="spotlight-scroll">
           <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b bd-main">
             <div>
               <h2 class="text-2xl sm:text-3xl font-bold tx-main leading-tight">${item.label}</h2>
@@ -962,6 +1164,8 @@ function renderSpotlight() {
             <div class="text-sm tx-sec mt-1">${escapeHtml(item.stageCue)}</div>
           </div>
 
+          <div id="spotlight-filter-banner"></div>
+
           <!-- Sección teórica real de Confluence -->
           <div id="spotlight-md" class="md-body mt-5">
             ${renderMarkdown(matchedSection ? matchedSection.text : doc.markdown, '')}
@@ -971,13 +1175,13 @@ function renderSpotlight() {
         <!-- Footer: siguiente paso conectado -->
         <div class="surface-subtle border-x-0 border-b-0 px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div class="tx-muted">
-            ${prevItem ? `Anterior: <button onclick="stepBranchSpotlight(-1)" class="tx-sec hover:underline font-semibold">${prevItem.docCode} — ${prevItem.label}</button>` : 'Inicio del recorrido de esta rama'}
+            ${prevItem ? `Anterior: <button onclick="stepBranchSpotlight(-1)" class="tx-sec hover:underline font-semibold">${prevItem.docCode} — ${prevItem.label}</button>` : 'Inicio del recorrido'}
           </div>
           <div>
             ${
               nextItem
                 ? `<button onclick="stepBranchSpotlight(1)" class="tx-accent hover:underline font-bold">Siguiente conexión: ${nextItem.docCode} — ${nextItem.label} →</button>`
-                : `<button onclick="closeSpotlight()" class="tx-accent hover:underline font-bold">✓ Fin de la rama · Volver al diagrama</button>`
+                : `<button onclick="closeSpotlight()" class="tx-accent hover:underline font-bold">✓ Fin del recorrido · Volver al diagrama</button>`
             }
           </div>
         </div>
@@ -985,7 +1189,11 @@ function renderSpotlight() {
     </div>
   `;
 
-  enhanceWideTables(document.getElementById('spotlight-md'));
+  const mdEl = document.getElementById('spotlight-md');
+  enhanceWideTables(mdEl);
+  applyPdtFocusToSpotlight(mdEl, state.selectedPdtCode, item);
+  const scrollEl = document.getElementById('spotlight-scroll-body');
+  if (scrollEl) scrollEl.scrollTop = 0;
 }
 
 // ---------------- VIEW 0: DIAGRAMA INTERACTIVO DE LAS 6 RAMAS EDT ----------------
@@ -1017,6 +1225,7 @@ function drawEdtConnectors() {
 
   const c = rel(centerEl.getBoundingClientRect());
   const activeKey = state.selectedEdtNodeKey || 'center';
+  const isCenterActive = activeKey === 'center' || activeKey.startsWith('pdt-');
   const paths = [];
 
   const addCurve = (x1, y1, x2, y2, isActive) => {
@@ -1029,13 +1238,13 @@ function drawEdtConnectors() {
 
   wrap.querySelectorAll('[data-edt-group="origin"]').forEach((el) => {
     const r = rel(el.getBoundingClientRect());
-    addCurve(r.right, r.cy, c.left, c.cy, activeKey === el.dataset.edtKey || activeKey === 'center');
+    addCurve(r.right, r.cy, c.left, c.cy, activeKey === el.dataset.edtKey || isCenterActive);
   });
 
   const planningEls = Array.from(wrap.querySelectorAll('[data-edt-group="planning"]'));
   planningEls.forEach((el) => {
     const r = rel(el.getBoundingClientRect());
-    addCurve(c.right, c.cy, r.left, r.cy, activeKey === el.dataset.edtKey || activeKey === 'center');
+    addCurve(c.right, c.cy, r.left, r.cy, activeKey === el.dataset.edtKey || isCenterActive);
   });
 
   const govEls = Array.from(wrap.querySelectorAll('[data-edt-group="governance"]'));
@@ -1056,20 +1265,23 @@ function drawEdtConnectors() {
 function renderEdtDiagramView() {
   const main = document.getElementById('app-main');
   const branch = EDT_BRANCHES.find((b) => b.id === state.selectedBranchId) || EDT_BRANCHES[0];
-  const seq = getBranchSequence(branch);
+  const activePdt = state.selectedPdtCode ? branch.pdts.find((p) => p.code === state.selectedPdtCode) : null;
+  const seq = getBranchSequence(branch, state.selectedPdtCode);
+  const defaultPdtKey = `pdt-${activePdt ? activePdt.code : branch.pdts[0].code}`;
+  const isCenterActive = state.selectedEdtNodeKey === 'center' || state.selectedEdtNodeKey.startsWith('pdt-');
 
   main.innerHTML = `
     <div class="space-y-5">
-      <!-- 6-Branch Selector -->
+      <!-- 6-Branch Selector + Sub-rama / PDT Filter -->
       <div class="surface rounded-2xl p-5 sm:p-6">
         <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
           <div>
-            <span class="text-xs font-bold uppercase tracking-wider tx-accent">Presentación Interactiva · 6 Ramas EDT</span>
-            <h1 class="text-2xl sm:text-3xl font-bold tx-main tracking-tight mt-0.5">Elegí una rama y hacé clic en cualquier carta para exponerla</h1>
+            <span class="text-xs font-bold uppercase tracking-wider tx-accent">Presentación Interactiva · 6 Ramas y 19 Paquetes EDT</span>
+            <h1 class="text-2xl sm:text-3xl font-bold tx-main tracking-tight mt-0.5">Elegí una rama o un paquete puntual y exponelo paso a paso</h1>
           </div>
           <button onclick="startBranchTour()"
             class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold shadow transition flex items-center gap-2 shrink-0">
-            <span>▶ Exponer ${branch.code} paso a paso (${seq.length} cartas)</span>
+            <span>▶ Exponer ${activePdt ? `PDT ${activePdt.code}` : branch.code} paso a paso (${seq.length} cartas)</span>
           </button>
         </div>
 
@@ -1092,17 +1304,40 @@ function renderEdtDiagramView() {
             </button>`;
           }).join('')}
         </div>
+
+        <!-- Selector rápido de paquete específico dentro de la rama (ej. 1.1.1 / 1.1.2 / 1.1.3) -->
+        <div class="mt-4 pt-3.5 border-t bd-main flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider tx-muted mr-1">Enfoque secuencial:</span>
+          <button onclick="selectEdtPdt(null)"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${!activePdt ? 'btn-primary' : 'btn-ghost'}">
+            Toda la ${branch.code} (${branch.pdts.length} PDTs)
+          </button>
+          ${branch.pdts
+            .map((p) => {
+              const isSel = activePdt && activePdt.code === p.code;
+              return `
+              <button onclick="selectEdtPdt('${p.code}')"
+                class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${isSel ? 'btn-primary' : 'btn-ghost'}">
+                ${p.code} · ${p.name}
+              </button>`;
+            })
+            .join('')}
+        </div>
       </div>
 
       <!-- INTERACTIVE 4-STAGE VISUAL DIAGRAM -->
       <div class="surface rounded-2xl p-5 sm:p-6 overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
-          <div class="flex items-center gap-2.5">
-            <span class="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold">${branch.code}</span>
-            <h2 class="text-xl font-bold tx-main">${branch.title}</h2>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold">${activePdt ? `PDT ${activePdt.code}` : branch.code}</span>
+            <h2 class="text-xl font-bold tx-main">${activePdt ? activePdt.name : branch.title}</h2>
           </div>
           <div class="text-sm tx-sec">
-            Responsable: <strong class="tx-main">${branch.owner}</strong> · ${branch.hoursBase} h (+${branch.hoursRisk} h riesgo) · ${branch.budget}
+            ${
+              activePdt
+                ? `Paquete <strong class="tx-main">${activePdt.code}</strong> · ${activePdt.hours} · ${activePdt.dates} · Responsable rama: <strong class="tx-main">${branch.owner}</strong>`
+                : `Responsable: <strong class="tx-main">${branch.owner}</strong> · ${branch.hoursBase} h (+${branch.hoursRisk} h riesgo) · ${branch.budget}`
+            }
           </div>
         </div>
 
@@ -1134,10 +1369,10 @@ function renderEdtDiagramView() {
             <!-- Col 2: Center Hub — Rama EDT -->
             <div class="lg:col-span-3">
               <div class="text-xs font-bold uppercase tracking-wider tx-accent px-1 mb-2.5">2. Rama EDT (Eje)</div>
-              <div id="edt-node-center" onclick="openEdtCard('center')"
+              <div id="edt-node-center" onclick="openEdtCard('${defaultPdtKey}')"
                 style="background: var(--hub-bg);"
                 class="cursor-pointer rounded-2xl border-2 p-5 text-white transition ${
-                  state.selectedEdtNodeKey === 'center' ? 'border-sky-400 shadow-lg ring-4 ring-sky-400/20' : 'border-slate-600 hover:border-sky-400'
+                  isCenterActive ? 'border-sky-400 shadow-lg ring-4 ring-sky-400/20' : 'border-slate-600 hover:border-sky-400'
                 }">
                 <div class="flex items-center justify-between">
                   <span class="text-xs font-bold uppercase tracking-wider text-sky-300">${branch.code} · TP5</span>
@@ -1147,21 +1382,28 @@ function renderEdtDiagramView() {
                 <div class="text-xs text-slate-300 mt-1">Presupuesto: <strong class="text-white">${branch.budget}</strong></div>
 
                 <div class="mt-4 pt-3 border-t border-white/15 space-y-2">
-                  <div class="text-xs font-semibold text-slate-300">Paquetes (clic para abrir ficha PDT):</div>
+                  <div class="text-xs font-semibold text-slate-300">Paquetes (clic para exponer en secuencia):</div>
                   ${branch.pdts
-                    .map(
-                      (p) => `
-                    <div onclick="event.stopPropagation(); openDocAt('1179649', '', '${p.code}')"
-                      style="background: var(--hub-card);"
-                      class="p-2.5 rounded-xl hover:bg-blue-600 transition text-left">
-                      <div class="flex items-center justify-between text-xs font-bold">
+                    .map((p) => {
+                      const isFocused = activePdt && activePdt.code === p.code;
+                      const isDimmed = activePdt && activePdt.code !== p.code;
+                      const isCurrentCard = state.selectedEdtNodeKey === `pdt-${p.code}`;
+                      return `
+                    <div onclick="event.stopPropagation(); openEdtCard('pdt-${p.code}')"
+                      style="background: ${isFocused ? 'rgba(29, 78, 216, 0.45)' : 'var(--hub-card)'};"
+                      class="p-2.5 rounded-xl border transition text-left ${
+                        isFocused || isCurrentCard
+                          ? 'border-sky-400'
+                          : 'border-transparent hover:border-sky-400/70'
+                      } ${isDimmed ? 'opacity-55 hover:opacity-100' : ''}">
+                      <div class="flex items-center justify-between text-xs font-bold gap-2">
                         <span class="text-sky-200">${p.code}</span>
-                        <span class="text-white">${p.hours}</span>
+                        <span class="text-sky-300 font-semibold">${p.hours} · Exponer ↗</span>
                       </div>
-                      <div class="text-xs text-slate-100 mt-0.5 leading-snug">${p.name}</div>
+                      <div class="text-xs text-slate-100 mt-0.5 leading-snug font-medium">${p.name}</div>
                       <div class="text-[11px] text-slate-300 mt-0.5">${p.dates}</div>
-                    </div>`
-                    )
+                    </div>`;
+                    })
                     .join('')}
                 </div>
               </div>
