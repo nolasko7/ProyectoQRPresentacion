@@ -244,8 +244,46 @@
       white-space: nowrap;
       width: 1%;
     }
+    .md-body th.col-center,
+    .md-body td.col-center {
+      text-align: center;
+      vertical-align: middle;
+    }
+    .md-body th.col-matrix-cell,
+    .md-body td.col-matrix-cell {
+      min-width: 50px;
+      width: 50px;
+      text-align: center;
+      vertical-align: middle;
+      border-left: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .md-body thead tr.table-banner-row th {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-main);
+      font-size: 0.9rem;
+    }
+    .md-body thead tr.table-sub-row th {
+      background: var(--bg-elevated);
+      border-bottom: 2px solid var(--border-strong);
+      font-size: 0.85rem;
+    }
+    .md-body tr.table-section-row td {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-weight: 700;
+      padding: 10px 14px;
+      border-top: 1px solid var(--border-strong);
+    }
+    .md-body tr.table-summary-row td {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-weight: 600;
+      border-top: 2px solid var(--border-strong);
+    }
     .md-body tr:last-child td { border-bottom: 0; }
     .md-body tr:hover td { background: var(--accent-soft); }
+    .md-body tr.table-section-row:hover td,
+    .md-body tr.table-summary-row:hover td { background: var(--bg-elevated); }
 
     /* Tabla compacta (cuando el usuario elige ver tabla ancha como grilla sin scroll) */
     .md-body table.compact-grid {
@@ -255,6 +293,11 @@
     .md-body table.compact-grid th,
     .md-body table.compact-grid td {
       padding: 6px 8px;
+      border-right: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .md-body table.compact-grid th:last-child,
+    .md-body table.compact-grid td:last-child {
+      border-right: 0;
     }
 
     /* Vista Fichas para tablas anchas (>= 8 columnas): cero scroll horizontal y lectura gigante */

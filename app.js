@@ -257,60 +257,250 @@ function renderMarkdown(mdText, highlightTerm = '') {
   return html;
 }
 
-// ---------------- ADAPTADOR DE TABLAS ANCHAS (CERO SCROLL HORIZONTAL) ----------------
+// ---------------- NORMALIZADOR Y ADAPTADOR DE TABLAS (COLSPAN, ROWSPAN Y CERO SCROLL) ----------------
+
+const SUMMARY_ROW_RX = /^(puntaje|total|subtotal|promedio|resumen)/i;
+const COMPACT_VALUE_RX = /^([X✓✔—\-]|US\$\s*[\d.,]+|[\d.,]+(\s*%|h|\s*h)?|[A-Z]{1,4}|[\d.,]+\s*[–\-/]\s*[\d.,]+)$/i;
 
 function enhanceWideTables(rootEl) {
   if (!rootEl) return;
   const tables = Array.from(rootEl.querySelectorAll('table'));
 
   tables.forEach((table, tIdx) => {
-    const theadRow = table.querySelector('thead tr');
-    const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
-    const colCount = theadRow ? theadRow.children.length : (bodyRows[0] ? bodyRows[0].children.length : 0);
+    const thead = table.querySelector('thead');
+    const tbody = table.querySelector('tbody');
+    const theadRow = thead ? thead.querySelector('tr') : null;
+    const rawBodyRows = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
+    const colCount = theadRow ? theadRow.children.length : (rawBodyRows[0] ? rawBodyRows[0].children.length : 0);
+    if (colCount === 0 || rawBodyRows.length === 0) return;
 
-    // Tablas normales (<= 7 columnas): siempre tabla limpia, solo nowrap en columnas cortas (>= 3 cols)
+    // ==================== 1. TABLAS NORMALES (< 8 columnas) ====================
     if (colCount < 8) {
-      if (colCount >= 3 && bodyRows.length > 0) {
-        const ths = theadRow ? Array.from(theadRow.children) : [];
+      let bodyRows = rawBodyRows.slice();
+      let headerCells = theadRow ? Array.from(theadRow.children) : [];
+
+      // 1a. Encabezado combinado de Confluence (ej. "CONTROL DE VERSIONES | | | | |" o tablas de Cambios)
+      if (thead && theadRow && headerCells.length === colCount && colCount >= 2) {
+        const firstH = headerCells[0].textContent.trim();
+        const restEmpty = headerCells.slice(1).every((th) => th.textContent.trim() === '');
+        if (firstH && restEmpty) {
+          headerCells[0].colSpan = colCount;
+          headerCells.slice(1).forEach((th) => th.remove());
+          theadRow.classList.add('table-banner-row');
+
+          // Si la primera fila del tbody contiene los encabezados reales de columna (>= 3 cols todas con texto), promoverla al thead
+          if (colCount >= 3 && bodyRows.length > 1) {
+            const firstBodyCells = Array.from(bodyRows[0].children);
+            const allNonEmpty =
+              firstBodyCells.length === colCount &&
+              firstBodyCells.every((td) => td.textContent.trim() !== '');
+            if (allNonEmpty) {
+              const subTr = document.createElement('tr');
+              subTr.className = 'table-sub-row';
+              firstBodyCells.forEach((td) => {
+                const th = document.createElement('th');
+                th.innerHTML = td.innerHTML;
+                subTr.appendChild(th);
+              });
+              thead.appendChild(subTr);
+              bodyRows[0].remove();
+              bodyRows = bodyRows.slice(1);
+              headerCells = Array.from(subTr.children);
+            } else {
+              headerCells = [];
+            }
+          } else {
+            headerCells = [];
+          }
+        }
+      }
+
+      // 1b. Filas divisoras de sección (solo col 0 con texto y el resto vacío: "1. INICIATIVA", "H1: Requisitos", "Rama 1.1", etc.)
+      if (colCount >= 3) {
+        bodyRows.forEach((tr) => {
+          const cells = Array.from(tr.children);
+          if (cells.length !== colCount) return;
+          const firstText = cells[0].textContent.trim();
+          const restEmpty = cells.slice(1).every((td) => td.textContent.trim() === '');
+          if (firstText && restEmpty) {
+            cells[0].colSpan = colCount;
+            cells.slice(1).forEach((td) => td.remove());
+            tr.classList.add('table-section-row');
+          }
+        });
+      }
+
+      // 1c. Calcular largo típico por columna (solo sobre filas regulares sin resumen/divisores)
+      const regularRows = bodyRows.filter((tr) => {
+        if (tr.children.length !== colCount) return false;
+        const firstText = tr.children[0].textContent.trim();
+        return !SUMMARY_ROW_RX.test(firstText);
+      });
+      const colRegularMax = Array(colCount).fill(0);
+      regularRows.forEach((tr) => {
         for (let c = 0; c < colCount; c++) {
-          const hText = ths[c] ? ths[c].textContent.trim() : '';
-          const maxLen = Math.max(
-            hText.length,
-            ...bodyRows.map((tr) => (tr.children[c] ? tr.children[c].textContent.trim().length : 0))
-          );
+          const len = tr.children[c].textContent.trim().length;
+          if (len > colRegularMax[c]) colRegularMax[c] = len;
+        }
+      });
+
+      // 1d. Filas de resumen/totales con celdas combinadas exportadas en una sola columna (ej. "Puntaje total / promedio | 69/75... | | | |")
+      bodyRows.forEach((tr) => {
+        const cells = Array.from(tr.children);
+        if (cells.length !== colCount) return;
+        const firstText = cells[0].textContent.trim();
+        const isSummary = SUMMARY_ROW_RX.test(firstText);
+        if (isSummary) tr.classList.add('table-summary-row');
+
+        let lastNonEmpty = -1;
+        for (let c = colCount - 1; c >= 0; c--) {
+          if (cells[c].textContent.trim() !== '') {
+            lastNonEmpty = c;
+            break;
+          }
+        }
+        const trailingEmpty = colCount - 1 - lastNonEmpty;
+        if (lastNonEmpty >= 1 && trailingEmpty >= 1) {
+          const valLen = cells[lastNonEmpty].textContent.trim().length;
+          const isWideMergedSummary = isSummary && valLen > 14 && colRegularMax[lastNonEmpty] <= 10;
+          const isWideMergedCell = trailingEmpty >= 2 && valLen > 20 && colRegularMax[lastNonEmpty] <= 6;
+          if (isWideMergedSummary || isWideMergedCell) {
+            cells[lastNonEmpty].colSpan = colCount - lastNonEmpty;
+            cells.slice(lastNonEmpty + 1).forEach((td) => td.remove());
+          }
+        }
+      });
+
+      // 1e. Anchos compactos y centrado de columnas numéricas / matrices de puntaje (1..5, JV/FB/MA/VN, X, etc.)
+      if (colCount >= 3 && headerCells.length === colCount) {
+        const alignedRows = bodyRows.filter((tr) => tr.children.length === colCount);
+        for (let c = 0; c < colCount; c++) {
+          const hText = headerCells[c].textContent.trim();
+          const colTds = alignedRows.map((tr) => tr.children[c]);
+          const nonEmptyVals = colTds.map((td) => td.textContent.trim()).filter(Boolean);
+          const maxDataLen = nonEmptyVals.length ? Math.max(...nonEmptyVals.map((s) => s.length)) : 0;
+          const maxLen = Math.max(hText.length, maxDataLen);
+
           if (maxLen > 0 && maxLen <= 16) {
-            if (ths[c]) ths[c].classList.add('col-nowrap');
-            bodyRows.forEach((tr) => { if (tr.children[c]) tr.children[c].classList.add('col-nowrap'); });
+            headerCells[c].classList.add('col-nowrap');
+            colTds.forEach((td) => td.classList.add('col-nowrap'));
+          }
+
+          if (c > 0 && hText.length > 0 && hText.length <= 4 && colRegularMax[c] <= 4 && maxDataLen <= 12) {
+            headerCells[c].classList.add('col-matrix-cell');
+            colTds.forEach((td) => td.classList.add('col-matrix-cell'));
+          } else if (
+            c > 0 &&
+            maxLen <= 16 &&
+            maxDataLen > 0 &&
+            maxDataLen <= 10 &&
+            nonEmptyVals.every((v) => COMPACT_VALUE_RX.test(v))
+          ) {
+            headerCells[c].classList.add('col-center');
+            colTds.forEach((td) => td.classList.add('col-center'));
           }
         }
       }
       return;
     }
-    if (bodyRows.length === 0) return;
 
-    let headers = theadRow ? Array.from(theadRow.children).map((th) => th.textContent.trim()) : [];
+    // ==================== 2. TABLAS ANCHAS (>= 8 columnas) ====================
+    const rawH0 = theadRow ? Array.from(theadRow.children).map((th) => th.textContent.trim()) : Array(colCount).fill('');
+    const groups = [];
+    let gi = 0;
+    while (gi < colCount) {
+      const text = rawH0[gi] || '';
+      let span = 1;
+      while (gi + span < colCount && !rawH0[gi + span]) span++;
+      groups.push({ start: gi, span, text });
+      gi += span;
+    }
+    const groupedSpanTotal = groups.reduce((acc, g) => acc + (g.span >= 2 ? g.span : 0), 0);
+
+    let headers = rawH0.slice();
+    let subHeaders = Array(colCount).fill('');
     let dataStartIdx = 0;
+    let hasGroupedSubheader = false;
 
-    if (bodyRows.length > 1) {
-      const firstCells = Array.from(bodyRows[0].children).map((td) => td.textContent.trim());
+    // Resolver corrimiento por rowspan de Confluence (TP8, Tiempo, Costo, Adquisiciones)
+    if (groupedSpanTotal > 0 && rawBodyRows.length > 1) {
+      const r0NonEmpty = Array.from(rawBodyRows[0].children)
+        .map((td) => td.textContent.trim())
+        .filter(Boolean);
+      if (r0NonEmpty.length === groupedSpanTotal) {
+        hasGroupedSubheader = true;
+        let cursor = 0;
+        headers = Array(colCount).fill('');
+        groups.forEach((g) => {
+          if (g.span === 1) {
+            headers[g.start] = g.text;
+          } else {
+            for (let k = 0; k < g.span; k++) {
+              const sub = r0NonEmpty[cursor++] || '';
+              subHeaders[g.start + k] = sub;
+              headers[g.start + k] = g.text && sub ? `${g.text} · ${sub}` : (sub || g.text);
+            }
+          }
+        });
+        dataStartIdx = 1;
+
+        // Tercer fila auxiliar tipo "Del – al" en Adquisiciones
+        if (rawBodyRows.length > 2) {
+          const r1NonEmpty = Array.from(rawBodyRows[1].children)
+            .map((td) => td.textContent.trim())
+            .filter(Boolean);
+          if (r1NonEmpty.length === groupedSpanTotal && r1NonEmpty.every((s) => /Del – al/i.test(s))) {
+            dataStartIdx = 2;
+          }
+        }
+      }
+    }
+
+    // Fallback por si hubiera subheader sin grupos detectados
+    if (!hasGroupedSubheader && rawBodyRows.length > 1) {
+      const firstCells = Array.from(rawBodyRows[0].children).map((td) => td.textContent.trim());
       const looksLikeSubHeader =
         firstCells.some((c) => /^(Código WBS|Responsables|Recursos|Planif\.|Del – al)$/i.test(c)) ||
-        (headers.filter(Boolean).length < colCount - 2 && firstCells.filter(Boolean).length >= 3);
+        (rawH0.filter(Boolean).length < colCount - 2 && firstCells.filter(Boolean).length >= 3);
       if (looksLikeSubHeader) {
-        headers = headers.map((h, i) => {
+        headers = rawH0.map((h, i) => {
           const sub = firstCells[i] || '';
           if (h && sub && h !== sub) return `${h} · ${sub}`;
           return sub || h || `Col ${i + 1}`;
         });
         dataStartIdx = 1;
-        if (bodyRows.length > 2) {
-          const secondCells = Array.from(bodyRows[1].children).map((td) => td.textContent.trim());
-          if (secondCells.some((c) => /Del – al/i.test(c))) dataStartIdx = 2;
-        }
       }
     }
     headers = headers.map((h, i) => h || `Campo ${i + 1}`);
 
+    // Reconstruir el thead real del DOM (con rowspan/colspan correctos) para que "Ver como tabla compacta" también quede alineada
+    if (hasGroupedSubheader && thead) {
+      const trTop = document.createElement('tr');
+      const trSub = document.createElement('tr');
+      trSub.className = 'table-sub-row';
+      groups.forEach((g) => {
+        const th = document.createElement('th');
+        th.textContent = g.text;
+        if (g.span === 1) {
+          th.rowSpan = 2;
+        } else {
+          th.colSpan = g.span;
+          th.classList.add('col-center');
+          for (let k = 0; k < g.span; k++) {
+            const subTh = document.createElement('th');
+            subTh.textContent = subHeaders[g.start + k] || '';
+            trSub.appendChild(subTh);
+          }
+        }
+        trTop.appendChild(th);
+      });
+      thead.innerHTML = '';
+      thead.appendChild(trTop);
+      thead.appendChild(trSub);
+      for (let d = 0; d < dataStartIdx; d++) rawBodyRows[d].remove();
+    }
+
+    // Construir Vista Fichas (sin scroll horizontal) con encabezados 100% alineados
     const wrapper = document.createElement('div');
     wrapper.className = 'wide-table-box';
 
@@ -330,31 +520,48 @@ function enhanceWideTables(rootEl) {
     cardsList.className = 'wide-cards-list';
 
     let lastFirstCol = '';
-    for (let r = dataStartIdx; r < bodyRows.length; r++) {
-      const cells = Array.from(bodyRows[r].children);
+    for (let r = dataStartIdx; r < rawBodyRows.length; r++) {
+      const rowEl = rawBodyRows[r];
+      const cells = Array.from(rowEl.children);
       const nonEmpty = cells
         .map((td, idx) => ({ idx, label: headers[idx] || `Col ${idx + 1}`, html: td.innerHTML.trim(), text: td.textContent.trim() }))
         .filter((c) => c.text && c.text !== '-' && c.text !== '—');
       if (!nonEmpty.length) continue;
 
-      const isDivider =
-        nonEmpty.length <= 2 &&
-        (cells[0]?.querySelector('strong') || /^(Subtotal|TOTAL|Rama )/i.test(nonEmpty[0].text));
+      const isSectionDivider =
+        nonEmpty.length === 1 &&
+        nonEmpty[0].idx === 0 &&
+        (cells[0]?.querySelector('strong') || /^(Rama |\d+\.\d+\.\d+)/i.test(nonEmpty[0].text));
 
-      const card = document.createElement('div');
-      if (isDivider) {
+      const isSubtotalRow = SUMMARY_ROW_RX.test(cells[0]?.textContent.trim() || '');
+
+      // En la tabla compacta también formatear filas divisoras y subtotales
+      if (isSectionDivider) {
+        cells[0].colSpan = colCount;
+        cells.slice(1).forEach((td) => td.remove());
+        rowEl.classList.add('table-section-row');
+
+        const card = document.createElement('div');
         card.className = 'wide-row-card section-divider flex flex-wrap items-center justify-between gap-2';
-        card.innerHTML = nonEmpty.map((c) => `<span>${c.html}</span>`).join(' <span class="tx-muted">·</span> ');
+        card.innerHTML = `<span>${nonEmpty[0].html}</span>`;
         cardsList.appendChild(card);
         continue;
       }
 
-      card.className = 'wide-row-card';
-      if (cells[0] && cells[0].textContent.trim()) lastFirstCol = cells[0].textContent.trim();
+      if (isSubtotalRow) {
+        rowEl.classList.add('table-summary-row');
+      }
 
-      const headItems = nonEmpty.slice(0, 2);
-      const restItems = nonEmpty.slice(2);
-      const contextPrefix = !cells[0]?.textContent.trim() && lastFirstCol ? `<span class="badge-blue px-2 py-0.5 rounded text-xs font-bold">${escapeHtml(lastFirstCol)}</span>` : '';
+      const card = document.createElement('div');
+      card.className = isSubtotalRow ? 'wide-row-card section-divider' : 'wide-row-card';
+      if (cells[0] && cells[0].textContent.trim() && !isSubtotalRow) lastFirstCol = cells[0].textContent.trim();
+
+      const headItems = isSubtotalRow ? nonEmpty.slice(0, 1) : nonEmpty.slice(0, 2);
+      const restItems = isSubtotalRow ? nonEmpty.slice(1) : nonEmpty.slice(2);
+      const contextPrefix =
+        !isSubtotalRow && !cells[0]?.textContent.trim() && lastFirstCol
+          ? `<span class="badge-blue px-2 py-0.5 rounded text-xs font-bold">${escapeHtml(lastFirstCol)}</span>`
+          : '';
 
       card.innerHTML = `
         <div class="wide-row-header">
@@ -387,7 +594,7 @@ function enhanceWideTables(rootEl) {
     }
 
     const tableHolder = document.createElement('div');
-    tableHolder.className = 'hidden p-3';
+    tableHolder.className = 'hidden p-3 overflow-x-auto';
     table.classList.add('compact-grid');
     table.parentNode.insertBefore(wrapper, table);
     tableHolder.appendChild(table);
