@@ -514,15 +514,15 @@ function enhanceWideTables(rootEl) {
     toolbar.innerHTML = `
       <div class="flex items-center gap-2 text-xs font-semibold tx-sec">
         <span class="badge-blue px-2 py-0.5 rounded-md font-bold">${colCount} columnas</span>
-        <span>Vista adaptada sin scroll horizontal</span>
+        <span data-wide-mode-label>Vista tabla compacta</span>
       </div>
       <button type="button" data-toggle-wide="${tIdx}" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold transition">
-        Ver como tabla compacta
+        Ver como fichas (sin scroll)
       </button>
     `;
 
     const cardsList = document.createElement('div');
-    cardsList.className = 'wide-cards-list';
+    cardsList.className = 'wide-cards-list hidden';
 
     let lastFirstCol = '';
     for (let r = dataStartIdx; r < rawBodyRows.length; r++) {
@@ -599,7 +599,7 @@ function enhanceWideTables(rootEl) {
     }
 
     const tableHolder = document.createElement('div');
-    tableHolder.className = 'hidden p-3 overflow-x-auto';
+    tableHolder.className = 'p-3 overflow-x-auto';
     table.classList.add('compact-grid');
     table.parentNode.insertBefore(wrapper, table);
     tableHolder.appendChild(table);
@@ -608,16 +608,19 @@ function enhanceWideTables(rootEl) {
     wrapper.appendChild(tableHolder);
 
     const btn = toolbar.querySelector('button');
+    const modeLabel = toolbar.querySelector('[data-wide-mode-label]');
     btn.addEventListener('click', () => {
       const showingCards = !cardsList.classList.contains('hidden');
       if (showingCards) {
         cardsList.classList.add('hidden');
         tableHolder.classList.remove('hidden');
         btn.textContent = 'Ver como fichas (sin scroll)';
+        if (modeLabel) modeLabel.textContent = 'Vista tabla compacta';
       } else {
         cardsList.classList.remove('hidden');
         tableHolder.classList.add('hidden');
         btn.textContent = 'Ver como tabla compacta';
+        if (modeLabel) modeLabel.textContent = 'Vista fichas (sin scroll horizontal)';
       }
     });
   });
