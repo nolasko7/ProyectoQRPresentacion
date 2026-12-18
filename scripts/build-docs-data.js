@@ -288,7 +288,7 @@ const edtBranches = [
     ],
     governance: [
       { docId: '19759105', docCode: 'Cambios', label: 'Comité y Proceso de Cambios', detail: 'Roles (Sponsor, Comité, PM, MA, VN), umbral 10% y contingencia urgente.', sectionHint: 'PLAN DE GESTIÓN DE CAMBIOS', highlight: 'Comité de Control de Cambios' },
-      { docId: '21463042', docCode: 'ISII-011', label: 'Brecha B04 (F1, H1, X2 en JV)', detail: 'Acción A04 (tutoría cátedra) + nueva A13 para coordinación X2.', sectionHint: 'Brechas detectadas', highlight: 'B04' },
+      { docId: '21463042', docCode: 'ISII-011', label: 'Competencias y Plan de Mejora (B04 → A04 + A13)', detail: 'Matriz 4 pilares (20 brechas), Plan A01–A09 (15 h / US$ 165), eficacia y reevaluación v1.1 (X2 en JV).', sectionHint: 'Matriz de competencias del equipo', highlight: 'B04' },
       { docId: '23396353', docCode: 'Desempeño 360°', label: 'Evaluación JV (4,52) y PMO (4,17)', detail: 'Informes 5/5 y control presupuestario 5/5; foco en delegar carga técnica.', sectionHint: '1. Julio Villegas', highlight: 'Julio Villegas' },
     ],
   },
@@ -321,6 +321,7 @@ const edtBranches = [
       { docId: '6127627', docCode: 'Costo', label: 'US$ 575 + US$ 12 reserva', detail: 'Presupuesto total US$ 587; R09 aporta US$ 12 (30% × US$ 40).', sectionHint: 'Rama 1.2', highlight: 'US$ 575' },
     ],
     governance: [
+      { docId: '21463042', docCode: 'ISII-011', label: 'Competencias y Plan de Mejora (H8 3/3 y B03)', detail: 'Matriz 4 pilares (redacción ISO 29148 cubierta en MA/VN/JV), Plan A01–A09 (15 h / US$ 165) y eficacia v1.1.', sectionHint: 'Matriz de competencias del equipo', highlight: 'H8' },
       { docId: '21495810', docCode: 'ISII-012', label: 'ISO/IEC 33000 — Nivel 2 Gestionado', detail: 'Evalúa el proceso de requisitos (PA 1.1=F, PA 2.1=L, PA 2.2=L) y plan hacia Nivel 3.', sectionHint: '4. Capacidad del proceso de requisitos', highlight: 'ISO/IEC 33000' },
       { docId: '21430276', docCode: 'Conocimiento', label: 'Lecciones LA-01, LA-02 y LA-03', detail: 'Corrige 8 requisitos omitidos (PR-01), RS sin solicitud de cambio y meta <5 s (PR-03).', sectionHint: '11. Lecciones aprendidas', highlight: 'LA-01' },
     ],
@@ -355,6 +356,7 @@ const edtBranches = [
       { docId: '19398657', docCode: 'Adquisiciones', label: 'draw.io, Figma y Stack Open Source', detail: 'Sin licencias comerciales (BR-05): PostgreSQL, Node/Express, Tailwind, draw.io y Figma.', sectionHint: 'Decisión de hacer o comprar', highlight: 'draw.io' },
     ],
     governance: [
+      { docId: '21463042', docCode: 'ISII-011', label: 'Competencias y Plan de Mejora (H2/H3 y B07)', detail: 'Matriz 4 pilares (arquitectura/SQL cubiertos, B07 índices apoyado en 1.3.2), Plan A01–A09 y eficacia v1.1.', sectionHint: 'Matriz de competencias del equipo', highlight: 'H2' },
       { docId: '21495810', docCode: 'ISII-012', label: 'ISO 25010: Mantenibilidad y Eficiencia', detail: 'Modularidad en capas, pruebas de integridad de BD y operación en VPS de 1 vCPU / 4 GB.', sectionHint: '1. Calidad del producto', highlight: 'Mantenibilidad' },
       { docId: '21430276', docCode: 'Conocimiento', label: 'Versionado de Código y Base de Datos', detail: 'Sección 10: migraciones numeradas (001_...sql) y control Git con etiquetas v1.0/v1.1.', sectionHint: '10. Control de versiones por nivel', highlight: 'Base de datos' },
     ],
@@ -377,7 +379,7 @@ const edtBranches = [
       { code: '1.4.5', name: 'Módulo de Reportes y Notificaciones', hours: '25 h', dates: '10/10 – 27/10' },
     ],
     origin: [
-      { docId: '360455', docCode: 'TP2 · Acta', label: 'Anti-Spoofing y Hitos H3 / H4', detail: 'Core (09/10): roles, QR+GPS y manual; Avanzado (30/10): justificaciones, reportes y alertas.', sectionHint: '4.2. Restricciones', highlight: 'Anti-Spoofing' },
+      { docId: '360455', docCode: 'TP2 · Acta', label: 'Anti-Spoofing y Hitos H3 / H4', detail: 'Core (09/10): roles, QR+GPS y manual; Avanzado (30/10): justificaciones, reportes y alertas.', sectionHint: '4: Restricciones del proyecto', highlight: 'Anti-Spoofing' },
       { docId: '262361', docCode: 'TP3 · SRS', label: 'Requisitos de Solución RS-01 a RS-16', detail: 'QR 10s, GPS 100m+50m, aislamiento, latencia 30s, NFC backend, manual, Ley 25.326 y reportes <5s.', sectionHint: '3. Requisitos de la Solución', highlight: 'RS-01' },
       { docId: '851972', docCode: 'TP4 · Alcance', label: 'Los 5 Módulos del Producto', detail: 'Define cada módulo funcional entregable y la compatibilidad QR en UAT (NFC diferido a v1.1).', sectionHint: '2. Alcance', highlight: 'Módulo de Fichado' },
     ],
@@ -391,7 +393,7 @@ const edtBranches = [
     ],
     governance: [
       { docId: '19759105', docCode: 'Cambios', label: 'Conservación de Código y Contingencias', detail: 'Cambios de código en ramas + PR revisado + rollback; R05 se activa como acción correctiva.', sectionHint: 'PLAN DE GESTIÓN DE CAMBIOS', highlight: 'CAMBIOS IMPORTANTES' },
-      { docId: '21463042', docCode: 'ISII-011', label: 'Brechas B01, B03 y B07 (A01+A10, A03, A07)', detail: 'Cierra geofencing (A10 con VN), Ley 25.326/OWASP (24/24) y EXPLAIN ANALYZE (8,2s → 2,9s).', sectionHint: '2. Plan de Mejora', highlight: 'A01' },
+      { docId: '21463042', docCode: 'ISII-011', label: 'Competencias y Plan de Mejora (B01, B03, B07)', detail: 'Matriz 4 pilares, Plan A01+A10 (GPS 20/20), A03 (24/24 OWASP/Ley 25.326), A07 (8,2s → 2,9s) y eficacia v1.1.', sectionHint: 'Matriz de competencias del equipo', highlight: 'A01' },
       { docId: '21495810', docCode: 'ISII-012', label: 'ISO 25010: 8/9 Características', detail: 'Adecuación funcional, desempeño, compatibilidad, usabilidad, fiabilidad y seguridad.', sectionHint: '1. Calidad del producto', highlight: 'Autenticidad' },
       { docId: '21430276', docCode: 'Conocimiento', label: 'Marco Legal y Datos Sensibles (Sec. 15-16)', detail: 'Ley 25.326, Res. AAIP 47/2018 y resguardo de certificados médicos en 1.4.4.A03.', sectionHint: '16. Manejo de información sensible', highlight: 'Sensible' },
       { docId: '23396353', docCode: 'Desempeño 360°', label: 'Evidencia Técnica de FB, MA y VN', detail: 'Prueba de campo 20/20, 24/24 accesos cruzados y optimización SQL verificados.', sectionHint: 'B. Verificación del aprendizaje', highlight: '20 de 20' },
@@ -429,7 +431,7 @@ const edtBranches = [
     ],
     governance: [
       { docId: '19759105', docCode: 'Cambios', label: 'Rol Inspector de Calidad (VN)', detail: 'VN tiene autoridad para aprobar reparaciones de defectos que no modifican alcance.', sectionHint: 'PLAN DE GESTIÓN DE CAMBIOS', highlight: 'Inspector de Calidad' },
-      { docId: '21463042', docCode: 'ISII-011', label: 'Brechas B02, B06 y B09 (A02, A06, A09)', detail: 'JMeter p95 1,4 s (0% timeout), protocolo UAT y capacitación docente (5/5, SUS 78).', sectionHint: 'Evaluación de la eficacia', highlight: 'A02' },
+      { docId: '21463042', docCode: 'ISII-011', label: 'Competencias y Plan de Mejora (B02, B06, B09)', detail: 'Matriz equipo + docentes, Plan A02 (JMeter 1,4 s), A06 (protocolo SUS), A09 (5/5 docentes) y eficacia v1.1.', sectionHint: 'Matriz de competencias del equipo', highlight: 'A02' },
       { docId: '23396353', docCode: 'Desempeño 360°', label: 'Desempeño de VN en QA y UAT', detail: 'Desempeño laboral 4,67 por pares; acuerdo de liderar decisiones QA en UAT (SUS 78).', sectionHint: '4. Valentín Nolasco', highlight: 'Valentín Nolasco' },
     ],
   },
@@ -463,7 +465,7 @@ const edtBranches = [
       { docId: '19398657', docCode: 'Adquisiciones', label: 'Hostinger (4,50) y NIC Argentina', detail: 'Comparación ponderada vs DonWeb/DO, OC-01/OC-02 y traspaso de titularidad el 13/11.', sectionHint: 'Hosting VPS: comparación ponderada', highlight: 'Hostinger' },
     ],
     governance: [
-      { docId: '21463042', docCode: 'ISII-011', label: 'Brechas B05 (A05) y B08 (A08)', detail: 'Ensayo de despliegue en VM por FB (3 h 10 min) y capacitación práctica al Admin UNViMe.', sectionHint: 'Evaluación de la eficacia', highlight: 'A05' },
+      { docId: '21463042', docCode: 'ISII-011', label: 'Competencias y Plan de Mejora (B05 y B08)', detail: 'Matriz equipo + Admin externo, Plan A05 (ensayo VM 3h10m), A08 (traspaso Admin), A11/A12 y eficacia v1.1.', sectionHint: 'Matriz de competencias del equipo', highlight: 'A05' },
       { docId: '21495810', docCode: 'ISII-012', label: 'ISO 12207 Transición + ISO 20000-1', detail: 'Detecta brechas post-H6: SLA, incidentes, continuidad/backup y dueño técnico.', sectionHint: '3. Procesos de Transición', highlight: 'Transición del software' },
       { docId: '21430276', docCode: 'Conocimiento', label: 'Transferencia Repo, Wiki y Credenciales', detail: 'Secciones 8 y 16: traspaso formal de AsistenciaQR.wiki y credenciales confidenciales.', sectionHint: '8. Transferencia al cierre', highlight: 'Transferencia' },
     ],

@@ -1085,6 +1085,90 @@ function applyPdtFocusToSpotlight(mdEl, pdtCode, item) {
   }
 }
 
+window.jumpToSpotlightSection = (secIdx) => {
+  const el = document.getElementById(`spotlight-sec-${secIdx}`);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+function getSpotlightBundle(doc, matchedSection) {
+  if (!doc || !doc.sections.length) return { sections: [], summaryTitle: doc ? doc.title : '' };
+
+  const pickByTitle = (hints) => {
+    const picked = [];
+    hints.forEach(([hint, shortLabel]) => {
+      const h = norm(hint);
+      const sec = doc.sections.find((s) => norm(s.title).includes(h) && !picked.some((p) => p.sec === s));
+      if (sec) picked.push({ sec, shortLabel });
+    });
+    return picked;
+  };
+
+  // ISII-011: mostrar siempre la historia completa (Matriz + Roles externos + Brechas + Plan de Mejora + Eficacia + A10/A13 + Matriz v1.1)
+  if (doc.id === '21463042') {
+    const picked = pickByTitle([
+      ['Alcance y criterios', 'Alcance'],
+      ['1. Competencia necesaria', '4 Pilares'],
+      ['Matriz de competencias del equipo', 'Matriz Equipo'],
+      ['Matriz de competencias de roles externos', 'Roles Externos'],
+      ['Brechas detectadas', 'Brechas'],
+      ['2. Plan de Mejora', 'Plan A01–A12'],
+      ['Evaluación de la eficacia', 'Eficacia'],
+      ['Resultado de la evaluación', 'Resultado'],
+      ['Acciones condicionales y nuevas', 'A10/A13 y Costo'],
+      ['Matriz reevaluada', 'Matriz v1.1'],
+      ['Conclusión', 'Conclusión'],
+    ]);
+    if (picked.length) {
+      return {
+        sections: picked,
+        summaryTitle: 'Matriz de Competencia, Brechas, Plan de Mejora y Eficacia (v1.1)',
+      };
+    }
+  }
+
+  // TP2 Bis (Comunicaciones): mostrar canales + tabla de partes interesadas juntas
+  if (doc.id === '426002') {
+    const picked = pickByTitle([
+      ['Comunicaciones', 'Canales de Comunicación'],
+      ['partes interesadas', 'Partes Interesadas'],
+    ]);
+    if (picked.length > 1) {
+      return { sections: picked, summaryTitle: 'Canales de Comunicación y Partes Interesadas' };
+    }
+  }
+
+  // TP2 Acta en Rama 1.1: Director + Responsabilidades/Autoridad + Sponsor
+  if (doc.id === '360455' && matchedSection && norm(matchedSection.title).includes('1 - director')) {
+    const slice = doc.sections.slice(2, 7);
+    if (slice.length > 1) {
+      const labels = ['Director', 'Responsabilidades', 'Autoridad PM', 'Sponsor', 'Autoridad Sponsor'];
+      return {
+        sections: slice.map((sec, i) => ({ sec, shortLabel: labels[i] || sec.title })),
+        summaryTitle: '1. Director del Proyecto y 2. Patrocinador (Sponsor)',
+      };
+    }
+  }
+
+  // ISII-012 en Rama 1.6: Transición, Operación, Mantenimiento (ISO 12207) + ISO 20000-1
+  if (doc.id === '21495810' && matchedSection && norm(matchedSection.title).includes('3. procesos de transicion')) {
+    const picked = pickByTitle([
+      ['3. Procesos de Transición', 'ISO 12207'],
+      ['Transición del software', 'Transición'],
+      ['Operación del software', 'Operación'],
+      ['Mantenimiento del software', 'Mantenimiento'],
+      ['2. Operación y gobernanza', 'ISO 20000-1'],
+    ]);
+    if (picked.length > 1) {
+      return { sections: picked, summaryTitle: 'ISO/IEC 12207 (Transición, Operación, Mantenimiento) e ISO 20000-1' };
+    }
+  }
+
+  return {
+    sections: matchedSection ? [{ sec: matchedSection, shortLabel: matchedSection.title }] : [],
+    summaryTitle: matchedSection ? matchedSection.title : doc.title,
+  };
+}
+
 function renderSpotlight() {
   const root = document.getElementById('spotlight-root');
   if (!root) return;
@@ -1103,6 +1187,36 @@ function renderSpotlight() {
 
   const doc = getDocById(item.docId);
   const matchedSection = findBestSectionForItem(doc, item, state.selectedPdtCode);
+  const bundle = getSpotlightBundle(doc, matchedSection);
+  const isMultiSection = bundle.sections.length > 1;
+
+  const renderedSectionsHtml = isMultiSection
+    ? bundle.sections
+        .map(
+          (entry, sIdx) => `
+          <section id="spotlight-sec-${sIdx}" class="${sIdx > 0 ? 'mt-8 pt-6 border-t bd-main' : ''}">
+            <h2 class="!mt-0">${escapeHtml(entry.sec.title)}</h2>
+            ${renderMarkdown(entry.sec.text, '')}
+          </section>`
+        )
+        .join('')
+    : renderMarkdown(matchedSection ? matchedSection.text : doc.markdown, '');
+
+  const jumpBarHtml = isMultiSection
+    ? `
+      <div class="mt-4 flex flex-wrap items-center gap-1.5">
+        <span class="text-xs font-bold uppercase tracking-wider tx-muted mr-1">Ir a:</span>
+        ${bundle.sections
+          .map(
+            (entry, sIdx) => `
+          <button onclick="jumpToSpotlightSection(${sIdx})"
+            class="btn-ghost px-2.5 py-1 rounded-lg text-xs font-semibold transition">
+            ${escapeHtml(entry.shortLabel)}
+          </button>`
+          )
+          .join('')}
+      </div>`
+    : '';
 
   document.body.style.overflow = 'hidden';
   root.innerHTML = `
@@ -1146,7 +1260,7 @@ function renderSpotlight() {
             <div>
               <h2 class="text-2xl sm:text-3xl font-bold tx-main leading-tight">${item.label}</h2>
               <p class="text-sm tx-sec mt-1">
-                Documento: <strong class="tx-main">${doc.title}</strong> · Sección: <strong class="tx-accent">${escapeHtml(matchedSection ? matchedSection.title : doc.title)}</strong>
+                Documento: <strong class="tx-main">${doc.title}</strong> · Sección: <strong class="tx-accent">${escapeHtml(bundle.summaryTitle)}</strong>
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -1167,11 +1281,12 @@ function renderSpotlight() {
             <div class="text-sm tx-sec mt-1">${escapeHtml(item.stageCue)}</div>
           </div>
 
+          ${jumpBarHtml}
           <div id="spotlight-filter-banner"></div>
 
           <!-- Sección teórica real de Confluence -->
           <div id="spotlight-md" class="md-body mt-5">
-            ${renderMarkdown(matchedSection ? matchedSection.text : doc.markdown, '')}
+            ${renderedSectionsHtml}
           </div>
         </div>
 
